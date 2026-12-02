@@ -16,6 +16,12 @@ export const FONT_CHOICES: { label: string; value: string; native?: string; web?
   { label: 'Cursive', value: 'cursive', native: 'cursive', web: "'Segoe Script', 'Brush Script MT', sans-serif" },
 ];
 
+/** Like fontFamily, but 'System default' returns the device's own font so it can be shown as a preview. */
+export function previewFamily(value: string): string | undefined {
+  if (value === 'system') return Platform.OS === 'web' ? "system-ui, 'Segoe UI', Roboto, sans-serif" : Platform.OS === 'android' ? 'sans-serif' : undefined;
+  return fontFamily(value);
+}
+
 /** The fontFamily to apply for a choice, or undefined for the device's own default. iOS has no named families here. */
 export function fontFamily(value: string): string | undefined {
   const c = FONT_CHOICES.find((f) => f.value === value);

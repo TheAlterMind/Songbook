@@ -123,7 +123,7 @@ export function Switch({ value, onChange }: { value: boolean; onChange: (v: bool
   );
 }
 
-export type Option<T> = { label: string; value: T; swatch?: string };
+export type Option<T> = { label: string; value: T; swatch?: string; fontFamily?: string };
 
 /** A bottom sheet to pick one option (Sitness's Picker / ActionSheet), phone-width on wide windows. */
 export function OptionSheet<T>({
@@ -176,7 +176,7 @@ export function OptionSheet<T>({
                 style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 44, gap: 10 }}
               >
                 {!!o.swatch && <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: o.swatch }} />}
-                <Text style={{ fontSize: on ? 20 : 18, color: on ? colors.text : colors.neutral500 }}>{o.label}</Text>
+                <Text style={{ fontSize: on ? 20 : 18, color: on ? colors.text : colors.neutral500, ...(o.fontFamily ? { fontFamily: o.fontFamily } : null) }}>{o.label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -187,14 +187,14 @@ export function OptionSheet<T>({
 }
 
 /** Sitness's "tonal" button: the well grey, no border, 16px corners, full width. */
-export function TonalButton({ label, onPress }: { label: string; onPress: () => void }) {
+export function TonalButton({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
   const { colors, radius } = useTheme();
   return (
     <TouchableOpacity
       onPress={onPress}
       style={{ backgroundColor: colors.well, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' }}
     >
-      <Text style={{ fontSize: TYPE.body, color: colors.text }}>{label}</Text>
+      <Text style={{ fontSize: TYPE.body, color: danger ? colors.danger : colors.text }}>{label}</Text>
     </TouchableOpacity>
   );
 }

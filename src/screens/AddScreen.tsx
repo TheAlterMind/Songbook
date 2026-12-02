@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
+import ChordInput from '../components/ChordInput';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, LAYOUT } from '../theme/tokens';
@@ -99,12 +100,7 @@ export default function AddScreen() {
       >
         <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 220 }} keyboardShouldPersistTaps="handled">
         <Text style={{ fontSize: TYPE.small, color: colors.neutral500 }}>Lyrics</Text>
-        <TextInput
-          value={pasteText}
-          onChangeText={setPasteText}
-          multiline
-          style={[inputStyle(colors, radius), { minHeight: 150, textAlignVertical: 'top' }]}
-        />
+        <ChordInput value={pasteText} onChangeText={setPasteText} minHeight={150} placeholder="Paste or type the full lyrics…" />
         {(() => {
           const canSplit = looksLikeChordSheet(pasteText);
           if (!importedFrom && !canSplit) return null;

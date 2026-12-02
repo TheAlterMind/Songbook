@@ -206,3 +206,35 @@ export function MoreIcon({ color = '#000', size = 20 }: IconProps) {
     </Svg>
   );
 }
+
+/** A metronome outline: tapered body, base and a swinging arm. */
+export function MetronomeIcon({ color = '#000', size = 20, strokeWidth = 3.2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M9 3h6l4 17a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1L9 3z M12 17L17 7 M8 21h8"
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth / 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** A tuning fork outline, for the guitar tuner. */
+export function TunerIcon({ color = '#000', size = 20, strokeWidth = 3.2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M8 3v8a4 4 0 0 0 8 0V3 M12 15v6"
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth / 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}

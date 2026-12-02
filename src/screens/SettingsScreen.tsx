@@ -3,14 +3,15 @@ import { View, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/Typography';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme, ACCENT_OPTIONS } from '../theme/ThemeContext';
-import { TYPE } from '../theme/tokens';
+import { TYPE, ICON, LAYOUT } from '../theme/tokens';
+import { MetronomeIcon, TunerIcon } from '../components/Icons';
 import { useTabBarSpace } from '../components/TabBar';
 import { CAN_SCALE, SCALE_CHOICES } from '../theme/scale';
 import { ListItem, ListSection, OptionSheet, Switch, TonalButton } from '../components/Controls';
 import { getAllSongs } from '../db/Database';
 import { exportLibrary, importLibrary } from '../utils/exportImport';
 import ScreenHeader from '../components/ScreenHeader';
-import { FONT_CHOICES } from '../theme/fonts';
+import { FONT_CHOICES, previewFamily } from '../theme/fonts';
 import { confirmThen, notify } from '../utils/notify';
 import { isSignedIn, isSyncConfigured, NotSignedInError, signOut } from '../sync/googleAuth';
 import { getLastSyncedAt, getLastSyncError, syncNow } from '../sync/syncService';
@@ -111,7 +112,29 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-    <ScreenHeader title="Settings" />
+    <ScreenHeader
+      title="Settings"
+      right={
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Tools', { tool: 'metronome' })}
+            accessibilityLabel="Metronome"
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <MetronomeIcon color={colors.accent} size={ICON.button} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Tools', { tool: 'tuner' })}
+            accessibilityLabel="Guitar tuner"
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <TunerIcon color={colors.accent} size={ICON.button} />
+          </TouchableOpacity>
+        </View>
+      }
+    />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: tabSpace + 12, gap: 12 }}>
 
       <ListSection header="Reading">
@@ -127,18 +150,20 @@ export default function SettingsScreen() {
             </View>
           }
         />
+        <ListItem title="Font" extra={fontLabel} onPress={() => setSheet('font')} />
         <ListItem
           title="Show chords by default"
           extra={<Switch value={settings.defaultChordsOn} onChange={(v) => updateSettings({ defaultChordsOn: v })} />}
         />
         <ListItem
           title="Keep the screen awake"
-          description="While a song is open, so it doesn't dim mid-song."
+          description="While a song is open."
           extra={<Switch value={settings.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} />}
         />
       </ListSection>
 
-      <ListSection header="Display">
+      <ListSection header="Appearance">
+        <ListItem title="Theme" extra={themeLabel} onPress={() => setSheet('theme')} />
         <ListItem
           title="Accent color"
           extra={
@@ -149,40 +174,18 @@ export default function SettingsScreen() {
           }
           onPress={() => setSheet('accent')}
         />
-        <ListItem title="Theme" extra={themeLabel} onPress={() => setSheet('theme')} />
         {CAN_SCALE && (
           <ListItem
             title="Interface size"
-            description="Makes everything larger or smaller. Automatic follows the size of the window, so a big screen gets a bigger interface."
+            description="Automatic follows the window size."
             extra={scaleLabel}
             onPress={() => setSheet('scale')}
           />
         )}
-        <ListItem
-          title="Font"
-          description="The typeface used everywhere. Fonts come from your device, so they may look slightly different on other devices."
-          extra={fontLabel}
-          onPress={() => setSheet('font')}
-        />
-      </ListSection>
-
-      <ListSection header="Tools">
-        <ListItem
-          title="Metronome"
-          description="Keeps ticking while you read a song."
-          onPress={() => navigation.navigate('Tools', { tool: 'metronome' })}
-        />
-        <ListItem title="Guitar tuner" description="Listens through the microphone." onPress={() => navigation.navigate('Tools', { tool: 'tuner' })} />
       </ListSection>
 
       <ListSection header="Library">
-        <ListItem
-          title={`${songCount} ${songCount === 1 ? 'song saved' : 'songs saved'}`}
-          description="Paste lyrics from anywhere, then tidy them up in the editor."
-        />
-      </ListSection>
-
-      <ListSection header="Google Drive">
+        <ListItem title={`${songCount} ${songCount === 1 ? 'song saved' : 'songs saved'}`} />
         <ListItem title={signedIn ? 'Signed in to Google' : 'Sync with Google Drive'} description={syncDescription} />
         {syncConfigured && (
           <View style={{ padding: 12, gap: 8 }}>
@@ -190,26 +193,26 @@ export default function SettingsScreen() {
             {signedIn && <TonalButton label="Sign out" onPress={onSignOut} />}
           </View>
         )}
-      </ListSection>
-
-      <ListSection header="Data">
         <View style={{ padding: 12, gap: 8 }}>
           <TonalButton label="Export library" onPress={onExport} />
           <TonalButton label="Import from file" onPress={onImport} />
-          <TonalButton
-            label="Reset settings"
-            onPress={() =>
-              confirmThen('Reset all settings?', 'Everything returns to the defaults. Your songs and collections are kept.', 'Reset', resetSettings)
-            }
-          />
         </View>
       </ListSection>
 
       <ListSection header="About">
         <ListItem
           title="Songbook 1.0"
-          description="Your songs stay on this device. Looking up lyrics and album covers sends the title and artist to LRCLIB, Deezer and MusicBrainz."
+          description="Songs stay on this device. Lyrics and cover lookups send the title and artist to LRCLIB, Deezer and MusicBrainz."
         />
+        <View style={{ padding: 12 }}>
+          <TonalButton
+            danger
+            label="Reset settings"
+            onPress={() =>
+              confirmThen('Reset all settings?', 'Everything returns to the defaults. Your songs and collections are kept.', 'Reset', resetSettings)
+            }
+          />
+        </View>
       </ListSection>
 
       <OptionSheet
@@ -223,7 +226,7 @@ export default function SettingsScreen() {
       <OptionSheet
         visible={sheet === 'font'}
         title="Font"
-        options={FONT_CHOICES.map((c) => ({ label: c.label, value: c.value }))}
+        options={FONT_CHOICES.map((c) => ({ label: c.label, value: c.value, fontFamily: previewFamily(c.value) }))}
         value={settings.font}
         onPick={(v) => updateSettings({ font: v })}
         onClose={() => setSheet(null)}

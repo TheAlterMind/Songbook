@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
+import ChordInput from '../components/ChordInput';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON, LAYOUT } from '../theme/tokens';
@@ -92,14 +93,7 @@ export default function EditScreen() {
       >
         <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 220 }} keyboardShouldPersistTaps="handled">
           <Field label="Lyrics" colors={colors}>
-            <TextInput
-              value={lyricsText}
-              onChangeText={handleLyricsChange}
-              multiline
-              placeholder="Paste or type the full lyrics…"
-              placeholderTextColor={colors.neutral500}
-              style={[inputStyle(colors, radius), { minHeight: 160, textAlignVertical: 'top' }]}
-            />
+            <ChordInput value={lyricsText} onChangeText={handleLyricsChange} placeholder="Paste or type the full lyrics…" />
           </Field>
           <Text style={{ fontSize: TYPE.tiny, color: colors.neutral500 }}>
             Add chords in square brackets, like Rem[Am7]ember me. The chord shows above the letter after it.
