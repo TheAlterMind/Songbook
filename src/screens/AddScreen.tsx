@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text, TextInput } from '../components/Typography';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -6,7 +6,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { TYPE, LAYOUT } from '../theme/tokens';
 import { addSong, getAllSongs, SongLine } from '../db/Database';
 import { confirmThen, errorText, notify } from '../utils/notify';
-import { looksLikeChordSheet, parseChordSheet, reconcileChordRows } from '../utils/chords';
+import { looksLikeChordSheet, parseChordSheet, inlineLine } from '../utils/chords';
 
 export default function AddScreen() {
   const navigation = useNavigation<any>();
@@ -22,28 +22,9 @@ export default function AddScreen() {
   const [language, setLanguage] = useState('');
   const [year, setYear] = useState('');
   const [key, setKey] = useState('');
-  // Chord rows by line index, kept in step with the lyrics as they are edited (as in Edit).
-  const [chordRows, setChordRows] = useState<Record<number, string>>({});
   const [importedFrom, setImportedFrom] = useState('');
-  const prevLinesRef = useRef<string[]>([]);
 
-  const loadLines = (lines: SongLine[]) => {
-    const texts = lines.map((l) => l.text);
-    const rows: Record<number, string> = {};
-    lines.forEach((l, i) => {
-      if (l.chord) rows[i] = l.chord;
-    });
-    prevLinesRef.current = texts;
-    setChordRows(rows);
-    setPasteText(texts.join('\n'));
-  };
-
-  const onPasteChange = (text: string) => {
-    const newLines = text.split('\n');
-    setChordRows((prev) => reconcileChordRows(prevLinesRef.current, newLines, prev));
-    prevLinesRef.current = newLines;
-    setPasteText(text);
-  };
+  const loadLines = (lines: SongLine[]) => setPasteText(lines.map(inlineLine).join('\n'));
 
   useEffect(() => {
     const p: any = route.params || {};
@@ -72,7 +53,7 @@ export default function AddScreen() {
       year,
       key,
       favorite: false,
-      lines: rawLines.map((text, i) => ({ text, chord: (chordRows[i] || '').trimEnd() })),
+      lines: rawLines.map((text) => ({ text, chord: '' })),
     });
     } catch (e) {
       notify('Could not save the song', errorText(e));
@@ -120,28 +101,24 @@ export default function AddScreen() {
         <Text style={{ fontSize: TYPE.small, color: colors.neutral500 }}>Lyrics</Text>
         <TextInput
           value={pasteText}
-          onChangeText={onPasteChange}
+          onChangeText={setPasteText}
           multiline
           style={[inputStyle(colors, radius), { minHeight: 150, textAlignVertical: 'top' }]}
         />
         {(() => {
-          const chorded = Object.values(chordRows).filter((c) => c.trim()).length;
-          const notes = [importedFrom && `From ${importedFrom}`, chorded > 0 && `chords on ${chorded} ${chorded === 1 ? 'line' : 'lines'}, kept as you edit`]
-            .filter(Boolean)
-            .join(' · ');
-          const canSplit = chorded === 0 && looksLikeChordSheet(pasteText);
-          if (!notes && !canSplit) return null;
+          const canSplit = looksLikeChordSheet(pasteText);
+          if (!importedFrom && !canSplit) return null;
           return (
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <Text style={{ flex: 1, fontSize: TYPE.small, color: colors.neutral500 }}>
-                {notes || 'This looks like a chord sheet.'}
+                {importedFrom ? `From ${importedFrom}` : 'This looks like a chord sheet.'}
               </Text>
               {canSplit && (
                 <TouchableOpacity
                   onPress={() => loadLines(parseChordSheet(pasteText))}
                   style={{ backgroundColor: colors.well, borderRadius: radius.md, paddingVertical: 6, paddingHorizontal: 12 }}
                 >
-                  <Text style={{ fontSize: TYPE.small, color: colors.text }}>Split chords</Text>
+                  <Text style={{ fontSize: TYPE.small, color: colors.text }}>Convert chords</Text>
                 </TouchableOpacity>
               )}
             </View>

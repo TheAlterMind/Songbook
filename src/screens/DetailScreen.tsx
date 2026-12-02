@@ -13,6 +13,8 @@ import { hasSeenHint, markHintSeen } from '../utils/hints';
 import { useToast } from '../components/Toast';
 import { notify, errorText } from '../utils/notify';
 import { Switch } from '../components/Controls';
+import ChordLine from '../components/ChordLine';
+import { hasInlineChords, inlineLine } from '../utils/chords';
 import { BackChevronIcon, MoreIcon, FullscreenIcon, ExitFullscreenIcon } from '../components/Icons';
 
 export default function DetailScreen() {
@@ -121,7 +123,7 @@ export default function DetailScreen() {
 
   if (!song) return null;
 
-  const hasChords = song.lines.some((l) => !!l.chord);
+  const hasChords = hasInlineChords(song.lines.map((l) => ({ text: inlineLine(l) })));
 
   // Opened from a collection: Previous and Next walk through it in order. Replacing the screen keeps Back
   // returning to the collection instead of piling up one screen per song.
@@ -229,24 +231,8 @@ export default function DetailScreen() {
           {song.lines.map((line, i) => (
             // A chord sits right on the line it belongs to; the space between lines separates the lines.
             <View key={i} style={{ marginBottom: 8 }}>
-              {chordsOn && !!line.chord && (
-                // More air above a chord line than below it, so it reads as belonging to the words under it.
-                <Text
-                  style={{
-                    fontSize,
-                    color: colors.accent,
-                    fontFamily: 'monospace',
-                    fontWeight: '700',
-                    lineHeight: fontSize * 1.25,
-                    letterSpacing: 0.3,
-                    marginTop: 8,
-                  }}
-                >
-                  {line.chord}
-                </Text>
-              )}
               {/* Light text on a dark page: a little more leading and tracking than the default. */}
-              <Text style={{ fontSize, color: colors.text, lineHeight: fontSize * 1.55, letterSpacing: 0.15 }}>{line.text}</Text>
+              <ChordLine text={inlineLine(line)} fontSize={fontSize} textColor={colors.text} chordColor={colors.accent} showChords={chordsOn} />
             </View>
           ))}
         </Pressable>
