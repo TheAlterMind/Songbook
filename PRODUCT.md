@@ -16,7 +16,7 @@ Songbook is a personal library of song lyrics (with optional chord lines) to rea
 
 ## Positioning
 
-A private songbook that belongs to the player: the library lives on the device, works offline, and syncs through the user's own Google Drive with no account of its own. Its tools for the moment of playing (a metronome and a guitar tuner) sit in the same app as the lyrics.
+A private songbook that belongs to the player: the library lives on the device, works offline, and syncs through the user's own Google Drive with no account of its own. Its tools for the moment of playing (a metronome and a tuner) sit in the same app as the lyrics.
 
 ## Operating Context
 
@@ -24,7 +24,7 @@ A private songbook that belongs to the player: the library lives on the device, 
 - Songs are added by searching for lyrics online ("Find lyrics") or by pasting them; each song can hold chords on its lines, a cover, a tempo, and details such as artist, album, key, genre, mood, language and year.
 - Songs are grouped into ordered collections, sorted by title, artist, year, genre, key, mood, favourites, date added or date last opened, and viewed at three card detail levels.
 - Reading happens on the song screen: text size and chords on or off (both remembered per song on each device), a click at the song's tempo, full screen, and double-tap paging.
-- Tools: a metronome and a guitar tuner (several guitar tunings), opened from Settings.
+- Tools: a metronome and a tuner (guitar, bass, ukulele and violin tunings), opened from Settings.
 
 ## Capabilities and Constraints
 

@@ -104,10 +104,9 @@ function str(label: string, name: string, octave: number, midi: number): GuitarS
   return { label, name, octave, frequency: 440 * Math.pow(2, (midi - 69) / 12) };
 }
 
-export type Tuning = { id: string; label: string; strings: GuitarString[] };
+export type Tuning = { id: string; group: 'Guitar' | 'Bass' | 'Ukulele' | 'Violin'; label: string; strings: GuitarString[] };
 
-/** Six-string tunings, each listed from the lowest string to the highest. */
-export const TUNINGS: Tuning[] = [
+const GUITAR: Omit<Tuning, 'group'>[] = [
   {
     id: 'standard',
     label: 'Standard (E A D G B E)',
@@ -129,6 +128,11 @@ export const TUNINGS: Tuning[] = [
     strings: [str('6', 'D', 2, 38), str('5', 'A', 2, 45), str('4', 'D', 3, 50), str('3', 'G', 3, 55), str('2', 'B', 3, 59), str('1', 'E', 4, 64)],
   },
   {
+    id: 'drop-c',
+    label: 'Drop C (C G C F A D)',
+    strings: [str('6', 'C', 2, 36), str('5', 'G', 2, 43), str('4', 'C', 3, 48), str('3', 'F', 3, 53), str('2', 'A', 3, 57), str('1', 'D', 4, 62)],
+  },
+  {
     id: 'dadgad',
     label: 'DADGAD',
     strings: [str('6', 'D', 2, 38), str('5', 'A', 2, 45), str('4', 'D', 3, 50), str('3', 'G', 3, 55), str('2', 'A', 3, 57), str('1', 'D', 4, 62)],
@@ -143,7 +147,80 @@ export const TUNINGS: Tuning[] = [
     label: 'Open D (D A D F♯ A D)',
     strings: [str('6', 'D', 2, 38), str('5', 'A', 2, 45), str('4', 'D', 3, 50), str('3', 'F♯', 3, 54), str('2', 'A', 3, 57), str('1', 'D', 4, 62)],
   },
+  {
+    id: 'open-e',
+    label: 'Open E (E B E G♯ B E)',
+    strings: [str('6', 'E', 2, 40), str('5', 'B', 2, 47), str('4', 'E', 3, 52), str('3', 'G♯', 3, 56), str('2', 'B', 3, 59), str('1', 'E', 4, 64)],
+  },
 ];
+
+/** Every tuning, by instrument. Strings are in the order they lie on the instrument. */
+export const TUNINGS: Tuning[] = [
+  ...GUITAR.map((t) => ({ ...t, group: 'Guitar' as const })),
+  {
+    id: 'bass',
+    group: 'Bass',
+    label: 'Bass (E A D G)',
+    strings: [str('4', 'E', 1, 28), str('3', 'A', 1, 33), str('2', 'D', 2, 38), str('1', 'G', 2, 43)],
+  },
+  {
+    id: 'bass-5',
+    group: 'Bass',
+    label: 'Bass, 5 strings (B E A D G)',
+    strings: [str('5', 'B', 0, 23), str('4', 'E', 1, 28), str('3', 'A', 1, 33), str('2', 'D', 2, 38), str('1', 'G', 2, 43)],
+  },
+  {
+    id: 'bass-drop-d',
+    group: 'Bass',
+    label: 'Bass, drop D (D A D G)',
+    strings: [str('4', 'D', 1, 26), str('3', 'A', 1, 33), str('2', 'D', 2, 38), str('1', 'G', 2, 43)],
+  },
+  {
+    id: 'ukulele',
+    group: 'Ukulele',
+    label: 'Ukulele (G C E A)',
+    strings: [str('4', 'G', 4, 67), str('3', 'C', 4, 60), str('2', 'E', 4, 64), str('1', 'A', 4, 69)],
+  },
+  {
+    id: 'ukulele-low-g',
+    group: 'Ukulele',
+    label: 'Ukulele, low G (G C E A)',
+    strings: [str('4', 'G', 3, 55), str('3', 'C', 4, 60), str('2', 'E', 4, 64), str('1', 'A', 4, 69)],
+  },
+  {
+    id: 'ukulele-baritone',
+    group: 'Ukulele',
+    label: 'Baritone ukulele (D G B E)',
+    strings: [str('4', 'D', 3, 50), str('3', 'G', 3, 55), str('2', 'B', 3, 59), str('1', 'E', 4, 64)],
+  },
+  {
+    id: 'violin',
+    group: 'Violin',
+    label: 'Violin or mandolin (G D A E)',
+    strings: [str('4', 'G', 3, 55), str('3', 'D', 4, 62), str('2', 'A', 4, 69), str('1', 'E', 5, 76)],
+  },
+];
+
+/** How many samples findNote needs: enough periods of the lowest bass string. */
+export const NOTE_WINDOW = 8192;
+const LOOKED_AT = 2048;
+
+/** The note in the newest of the samples, listened for in the range of these strings. */
+export function findNote(samples: Float32Array, sampleRate: number, strings: GuitarString[]): PitchResult | null {
+  const lowest = Math.min(...strings.map((s) => s.frequency));
+  // Fewer samples a second is plenty for these notes and keeps the search quick. A bass gets a quarter of them, which
+  // makes the same number of samples cover twice the time: its notes are that much slower.
+  const step = lowest < 60 ? 4 : 2;
+  const from = samples.length - LOOKED_AT * step;
+  const fewer = new Float32Array(LOOKED_AT);
+  for (let i = 0; i < LOOKED_AT; i++) {
+    let sum = 0;
+    for (let j = 0; j < step; j++) sum += samples[from + i * step + j];
+    fewer[i] = sum / step;
+  }
+  // A slack string is well below its note, and still has to be heard.
+  return detectPitch(fewer, sampleRate / step, Math.min(60, lowest * 0.75), step === 4 ? 600 : 1200);
+}
 
 /** Standard tuning, low to high. */
 export const GUITAR_STRINGS: GuitarString[] = TUNINGS[0].strings;

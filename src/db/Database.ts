@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 import { markLocalEdit } from '../utils/localEdits';
+import { OwnShapes, readOwnShapes } from '../utils/ownShapes';
 
 export interface SongLine {
   text: string;
@@ -23,6 +24,8 @@ export interface Song {
   transpose?: number;
   /** The fret the capo is on. Missing when never set. */
   capo?: number;
+  /** Chord shapes the player added to this song. Missing when never set; empty once the last one is deleted. */
+  shapes?: OwnShapes;
   favorite?: boolean;
   /** Album cover URL. null: not looked up yet. '': looked up, none found. */
   cover?: string | null;
@@ -156,7 +159,8 @@ async function initSchema(db: SQLite.SQLiteDatabase) {
         deletedAt INTEGER,
         tempo TEXT,
         transpose INTEGER,
-        capo INTEGER
+        capo INTEGER,
+        shapes TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);
       CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
@@ -190,6 +194,8 @@ async function initSchema(db: SQLite.SQLiteDatabase) {
     for (const col of ['transpose', 'capo']) {
       if (!songCols.includes(col)) await db.execAsync(`ALTER TABLE songs ADD COLUMN ${col} INTEGER`);
     }
+
+    if (!songCols.includes('shapes')) await db.execAsync('ALTER TABLE songs ADD COLUMN shapes TEXT');
 
     // Libraries made before sync get stable ids, edit times and delete markers.
     const collectionCols = await columnsOf('collections');
@@ -248,6 +254,7 @@ function rowToSong(row: any): Song {
     tempo: row.tempo ?? undefined,
     transpose: row.transpose ?? undefined,
     capo: row.capo ?? undefined,
+    shapes: readOwnShapes(row.shapes),
     favorite: !!row.favorite,
     cover: row.cover ?? null,
     lines: JSON.parse(row.linesJson || '[]'),
@@ -262,8 +269,8 @@ export async function addSong(song: Song): Promise<number> {
   const database = await getDb();
   const now = Date.now();
   const result = await database.runAsync(
-    `INSERT INTO songs (title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt, tempo, transpose, capo)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO songs (title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt, tempo, transpose, capo, shapes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     song.title,
     song.artist,
     song.album ?? '',
@@ -280,7 +287,8 @@ export async function addSong(song: Song): Promise<number> {
     now,
     song.tempo ?? '',
     song.transpose ?? null,
-    song.capo ?? null
+    song.capo ?? null,
+    song.shapes ? JSON.stringify(song.shapes) : null
   );
   markLocalEdit();
   return result.lastInsertRowId as number;
@@ -331,6 +339,13 @@ export async function setTransposeAndCapo(id: number, transpose: number, capo: n
   markLocalEdit();
 }
 
+/** Saves the chord shapes the player added to a song. */
+export async function setShapes(id: number, shapes: OwnShapes): Promise<void> {
+  const database = await getDb();
+  await database.runAsync('UPDATE songs SET shapes=?, updatedAt=? WHERE id=?', JSON.stringify(shapes), Date.now(), id);
+  markLocalEdit();
+}
+
 /** Marks the song deleted. The row stays so the deletion can sync; its collection links stay too, hidden. */
 export async function deleteSong(id: number): Promise<void> {
   const database = await getDb();
@@ -351,8 +366,8 @@ export async function restoreSong(song: Song, collectionIds: number[]): Promise<
   }
   // The row is gone (should not happen): put it back under its old id.
   await database.runAsync(
-    `INSERT OR REPLACE INTO songs (id, title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt, tempo, transpose, capo)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO songs (id, title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt, tempo, transpose, capo, shapes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     song.id as number,
     song.title,
     song.artist,
@@ -370,7 +385,8 @@ export async function restoreSong(song: Song, collectionIds: number[]): Promise<
     now,
     song.tempo ?? null,
     song.transpose ?? null,
-    song.capo ?? null
+    song.capo ?? null,
+    song.shapes ? JSON.stringify(song.shapes) : null
   );
   for (const cid of collectionIds) await setSongInCollection(cid, song.id as number, true);
   markLocalEdit();
@@ -403,6 +419,7 @@ export async function duplicateSong(id: number): Promise<number | null> {
     tempo: song.tempo,
     transpose: song.transpose,
     capo: song.capo,
+    shapes: song.shapes,
     favorite: false,
     cover: song.cover,
     lines: song.lines,

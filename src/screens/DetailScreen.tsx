@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON, LAYOUT } from '../theme/tokens';
-import { getSong, setTransposeAndCapo, Song } from '../db/Database';
+import { getSong, setShapes, setTransposeAndCapo, Song } from '../db/Database';
 import { deleteWithUndo } from '../utils/undoDelete';
 import { markOpened } from '../utils/lastOpened';
 import { getSongView, saveSongView } from '../utils/songView';
@@ -17,9 +17,15 @@ import { confirmThen, notify, errorText } from '../utils/notify';
 import { Switch } from '../components/Controls';
 import TempoButton from '../components/TempoButton';
 import ChordLine from '../components/ChordLine';
+import ChordPanel from '../components/ChordPanel';
+import ShapeEditor from '../components/ShapeEditor';
 import ValueStepper from '../components/ValueStepper';
 import { hasInlineChords, inlineLine } from '../utils/chords';
+import { chordsIn, chordsOfSong, Shape, usesGermanNames } from '../utils/fingering';
+import { changeShape } from '../utils/ownShapes';
 import { MAX_CAPO, MAX_TRANSPOSE, stepsOf, transposeLines } from '../utils/transpose';
+import { shareChoices } from '../share/share';
+import { sheetHtml, sheetOf, sheetText } from '../share/sheet';
 import { LyricFollower, sungText } from '../listen/follow';
 import { languageOf } from '../listen/language';
 import { canListen, useListening } from '../listen/useListening';
@@ -37,7 +43,8 @@ export default function DetailScreen() {
   const insets = useSafeAreaInsets();
   const { colors, radius, settings } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
-  const { showUndo } = useToast();
+  const [shareMenu, setShareMenu] = useState(false); // the menu shows the ways to share
+  const { showUndo, showMessage } = useToast();
   const [song, setSong] = useState<Song | null>(null);
   const [fontSize, setFontSize] = useState(settings.defaultFontSize);
   const [chordsOn, setChordsOn] = useState(settings.defaultChordsOn);
@@ -57,10 +64,12 @@ export default function DetailScreen() {
   const changeFontSize = (by: number) => {
     const next = Math.max(16, Math.min(36, fontSize + by));
     setFontSize(next);
+    setChord(null);
     saveSongView(songId, { fontSize: next });
   };
   const changeChords = (on: boolean) => {
     setChordsOn(on);
+    setChord(null);
     saveSongView(songId, { chordsOn: on });
   };
 
@@ -78,16 +87,22 @@ export default function DetailScreen() {
   // Full screen: only the lyrics. The Back key leaves it before it leaves the song.
   const [full, setFull] = useState(!!startFull);
 
-  // The Back key closes the menu, then full screen, instead of leaving the song.
+  // The chord whose fingering is shown, null when the panel is closed. Any tap that is not on a chord closes it.
+  const [chord, setChord] = useState<string | null>(null);
+  // The shape being made or changed, null when the editor is closed.
+  const [editing, setEditing] = useState<{ chord: string; shape: Shape | null } | null>(null);
+
+  // The Back key closes the menu, then the chord panel, then full screen, instead of leaving the song.
   useEffect(() => {
-    if (!menuOpen && !full) return;
+    if (!menuOpen && !full && !chord) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (menuOpen) setMenuOpen(false);
+      else if (chord) setChord(null);
       else setFull(false);
       return true;
     });
     return () => sub.remove();
-  }, [menuOpen, full]);
+  }, [menuOpen, full, chord]);
 
   // Double tap on the lyrics moves by a page: the top third goes back, the rest goes forward.
   const scrollRef = useRef<ScrollView>(null);
@@ -132,6 +147,7 @@ export default function DetailScreen() {
   };
 
   const onLyricsTap = (e: GestureResponderEvent) => {
+    setChord(null);
     const now = Date.now();
     if (now - lastTap.current > 320) {
       lastTap.current = now;
@@ -155,6 +171,8 @@ export default function DetailScreen() {
   const capo = stepsOf(song?.capo, 0, MAX_CAPO);
   const written = useMemo(() => (song?.lines ?? []).map(inlineLine), [song?.lines]);
   const shownLines = useMemo(() => transposeLines(written, transpose - capo), [written, transpose, capo]);
+
+  const songChords = useMemo(() => chordsOfSong(shownLines), [shownLines]);
 
   // Following the singing: the line being sung is marked and kept in the upper part of the screen.
   const sung = useMemo(() => written.map(sungText), [written]);
@@ -209,9 +227,23 @@ export default function DetailScreen() {
 
   const hasChords = hasInlineChords(written.map((text) => ({ text })));
   const changeKey = (nextTranspose: number, nextCapo: number) => {
+    setChord(null);
     setSong({ ...song, transpose: nextTranspose, capo: nextCapo });
     setTransposeAndCapo(songId, nextTranspose, nextCapo).catch((e) => notify('Could not save the key', errorText(e)));
   };
+
+  const saveShape = (next: Shape | null) => {
+    if (!editing) return;
+    const shapes = changeShape(song.shapes ?? {}, editing.chord, editing.shape, next);
+    setEditing(null);
+    setSong({ ...song, shapes });
+    setShapes(songId, shapes).catch((e) => notify('Could not save the shape', errorText(e)));
+  };
+
+  // Not in full screen: there a double tap turns the page, and must not open anything.
+  const tapChord = (tapped: string) => setChord((open) => (open === tapped || !chordsIn(tapped).length ? null : tapped));
+  // The empty space around the controls closes the chord's shapes too, as a tap on the lyrics does.
+  const closesChord = { onStartShouldSetResponder: () => !!chord, onResponderRelease: () => setChord(null) };
 
   // Opened from a collection: Previous and Next walk through it in order. Replacing the screen keeps Back
   // returning to the collection instead of piling up one screen per song.
@@ -235,10 +267,15 @@ export default function DetailScreen() {
     });
   };
 
-  const items = [
+  type Item = { label: string; run: () => void; danger?: boolean; stay?: boolean };
+  // What is handed over is the song as it is on screen: its key, its capo, chords on or off.
+  const sheet = () => sheetOf(song, chordsOn);
+  const shareItems: Item[] = shareChoices({ name: song.title, text: () => sheetText(sheet()), html: () => sheetHtml(sheet()) }, showMessage);
+  const items: Item[] = shareMenu ? shareItems : [
     { label: 'Edit', run: () => navigation.navigate('Edit', { songId }) },
     { label: 'Add to collection', run: () => navigation.navigate('AddToCollection', { songId }) },
     { label: 'Change cover', run: () => navigation.navigate('CoverPicker', { songId }) },
+    { label: 'Share or print', stay: true, run: () => setShareMenu(true) },
     { label: 'Delete', danger: true, run: onDelete },
   ];
 
@@ -262,7 +299,11 @@ export default function DetailScreen() {
         </TouchableOpacity>
         {canListen && follower.hasWords && (
           <TouchableOpacity
-            onPress={listenOn ? listening.stop : listening.start}
+            onPress={() => {
+              setChord(null);
+              if (listenOn) listening.stop();
+              else listening.start();
+            }}
             accessibilityRole="button"
             accessibilityLabel={listenOn ? 'Stop following my singing' : 'Follow my singing'}
             style={[styles.iconBtn, listenOn && { backgroundColor: colors.accent }]}
@@ -270,10 +311,17 @@ export default function DetailScreen() {
             <MicIcon color={listenOn ? colors.accent100 : colors.accent} size={ICON.button} />
           </TouchableOpacity>
         )}
-        <TouchableOpacity onPress={() => setFull(true)} accessibilityLabel="Full screen" style={styles.iconBtn}>
+        <TouchableOpacity onPress={() => {
+            setChord(null);
+            setFull(true);
+          }} accessibilityLabel="Full screen" style={styles.iconBtn}>
           <FullscreenIcon color={colors.accent} size={ICON.button} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => setMenuOpen((o) => !o)} accessibilityLabel="More" style={styles.iconBtn}>
+        <TouchableOpacity onPress={() => {
+            setChord(null);
+            setShareMenu(false);
+            setMenuOpen((o) => !o);
+          }} accessibilityLabel="More" style={styles.iconBtn}>
           <MoreIcon color={colors.accent} size={ICON.button} />
         </TouchableOpacity>
       </View>
@@ -304,7 +352,7 @@ export default function DetailScreen() {
         {/* The controls are the first thing in the scroll: they are there when you open the song, and they
             move out of the way while you read. */}
         {/* Hidden, not removed, in full screen, so a click that is running carries on. */}
-        <View style={[styles.toolbar, full && { display: 'none' }]}>
+        <View {...closesChord} style={[styles.toolbar, full && { display: 'none' }]}>
           <View style={[styles.sizeGroup, { borderColor: colors.divider }]}>
             <TouchableOpacity
               onPress={() => changeFontSize(-2)}
@@ -322,7 +370,7 @@ export default function DetailScreen() {
               <Text style={{ color: colors.accent, fontSize: TYPE.title, fontWeight: '600' }}>A</Text>
             </TouchableOpacity>
           </View>
-          {tempo != null && <TempoButton bpm={tempo} />}
+          {tempo != null && <TempoButton bpm={tempo} onPress={() => setChord(null)} />}
           {hasChords && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={{ fontSize: TYPE.label, color: colors.text }}>Chords</Text>
@@ -331,7 +379,7 @@ export default function DetailScreen() {
           )}
         </View>
         {hasChords && chordsOn && (
-          <View style={[styles.keyRow, full && { display: 'none' }]}>
+          <View {...closesChord} style={[styles.keyRow, full && { display: 'none' }]}>
             <ValueStepper
               label="Key"
               shown={transpose > 0 ? `+${transpose}` : transpose < 0 ? `\u2212${-transpose}` : '0'}
@@ -364,7 +412,8 @@ export default function DetailScreen() {
           onLayout={(e) => {
             lyricsTop.current = e.nativeEvent.layout.y;
           }}
-          style={{ flexGrow: 1 }}
+          // Out to the screen's edges and the end of the page, so a tap in the margin counts as well.
+          style={{ flexGrow: 1, marginHorizontal: -20, paddingHorizontal: 20, marginBottom: -80, paddingBottom: 80 }}
         >
           {shownLines.map((line, i) => (
             // A chord sits right on the line it belongs to; the space between lines separates the lines.
@@ -377,7 +426,7 @@ export default function DetailScreen() {
             >
               {listenOn && i === sungLine && <View style={[styles.sungMark, { backgroundColor: colors.accent }]} />}
               {/* Light text on a dark page: a little more leading and tracking than the default. */}
-              <ChordLine text={line} fontSize={fontSize} textColor={colors.text} chordColor={colors.accent} showChords={chordsOn} />
+              <ChordLine text={line} fontSize={fontSize} textColor={colors.text} chordColor={colors.accent} showChords={chordsOn} onChord={full ? undefined : tapChord} />
             </View>
           ))}
         </Pressable>
@@ -399,7 +448,7 @@ export default function DetailScreen() {
       )}
       </View>
 
-      {pagingHint && !listenOn && (
+      {pagingHint && !listenOn && !chord && (
         <TouchableOpacity
           onPress={dismissPagingHint}
           activeOpacity={0.9}
@@ -419,6 +468,29 @@ export default function DetailScreen() {
         >
           <ExitFullscreenIcon color={colors.accent} size={ICON.button} />
         </TouchableOpacity>
+      )}
+
+      {chord && (
+        <ChordPanel
+          tapped={chord}
+          german={usesGermanNames(songChords)}
+          capo={capo}
+          own={song.shapes ?? {}}
+          onEdit={(name, shape) => setEditing({ chord: name, shape })}
+          onClose={() => setChord(null)}
+          bottom={hasQueue || listenOn ? 10 : Math.max(insets.bottom, 10)}
+        />
+      )}
+
+      {editing && (
+        <ShapeEditor
+          chord={editing.chord}
+          shape={editing.shape}
+          capo={capo}
+          onSave={saveShape}
+          onDelete={() => saveShape(null)}
+          onClose={() => setEditing(null)}
+        />
       )}
 
       {/* What it hears, so you can see whether it follows. It is also how to stop it in full screen. */}
@@ -482,7 +554,7 @@ export default function DetailScreen() {
               <TouchableOpacity
                 key={it.label}
                 onPress={() => {
-                  setMenuOpen(false);
+                  if (!it.stay) setMenuOpen(false);
                   it.run();
                 }}
                 style={styles.menuItem}
@@ -514,11 +586,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
   },
   menuItem: { height: 44, paddingHorizontal: 16, justifyContent: 'center' },
-  toolbar: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingBottom: 18 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 18 },
   sungMark: { position: 'absolute', left: -11, top: 2, bottom: 2, width: 3, borderRadius: 2 },
   listenBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, paddingRight: 8, paddingTop: 8, borderTopWidth: 1 },
   listenStop: { height: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  keyRow: { flexDirection: 'row', gap: 10, paddingBottom: 18 },
+  keyRow: { flexDirection: 'row', gap: 10, marginHorizontal: -20, paddingHorizontal: 20, paddingBottom: 18 },
   pagingHint: { position: 'absolute', left: 20, right: 20, borderWidth: 1, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 16 },
   exitFull: {
     position: 'absolute',

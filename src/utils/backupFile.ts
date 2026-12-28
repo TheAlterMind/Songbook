@@ -1,4 +1,5 @@
 import type { Collection, Song } from '../db/Database';
+import { readOwnShapes } from './ownShapes';
 import { MAX_CAPO, MAX_TRANSPOSE, stepsOf } from './transpose';
 
 export type Backup = { songs: Song[]; collections: Collection[]; links: { collection_id: number; song_id: number }[] };
@@ -34,6 +35,7 @@ export function readBackup(raw: string): Backup {
       tempo: text(s.tempo),
       transpose: s.transpose == null ? undefined : stepsOf(s.transpose, -MAX_TRANSPOSE, MAX_TRANSPOSE),
       capo: s.capo == null ? undefined : stepsOf(s.capo, 0, MAX_CAPO),
+      shapes: readOwnShapes(s.shapes),
       favorite: !!s.favorite,
       cover: typeof s.cover === 'string' ? s.cover : null,
       lines: list(s.lines).map((l) => ({ text: text(l.text), chord: text(l.chord) })),

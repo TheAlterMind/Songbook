@@ -130,7 +130,7 @@ export default function SettingsScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => navigation.navigate('Tools', { tool: 'tuner' })}
-            accessibilityLabel="Guitar tuner"
+            accessibilityLabel="Tuner"
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
           >

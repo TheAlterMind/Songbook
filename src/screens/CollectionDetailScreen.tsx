@@ -9,20 +9,25 @@ import { BackChevronIcon, MoreIcon, PlusIcon } from '../components/Icons';
 import { useToast } from '../components/Toast';
 import { confirmThen, errorText, notify } from '../utils/notify';
 import { deleteCollectionWithUndo } from '../utils/undoDelete';
+import { getSongView } from '../utils/songView';
+import { shareChoices } from '../share/share';
+import { setHtml, setText, Sheet, sheetOf } from '../share/sheet';
 import { onLibraryChanged } from '../utils/libraryEvents';
 
 export default function CollectionDetailScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { collectionId } = route.params;
-  const { colors, radius } = useTheme();
+  const { colors, radius, settings } = useTheme();
   const [songs, setSongs] = useState<Song[]>([]);
   const [name, setName] = useState('');
   const [editing, setEditing] = useState(false); // each row shows its move and remove buttons
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shareMenu, setShareMenu] = useState(false); // the menu shows the ways to share
+  const [sheets, setSheets] = useState<Sheet[]>([]);
   const [newName, setNewName] = useState<string | null>(null); // the name being typed, null when not renaming
   const [loaded, setLoaded] = useState(false);
-  const { showUndo } = useToast();
+  const { showUndo, showMessage } = useToast();
 
   const load = useCallback(async () => {
     const ids = await getCollectionSongIds(collectionId);
@@ -98,9 +103,18 @@ export default function CollectionDetailScreen() {
         .catch((e) => notify('Could not delete', errorText(e)));
     });
 
-  const menu = [
+  type Item = { label: string; run: () => void; danger?: boolean; stay?: boolean };
+  // Each song goes in as it is read on this device: its key, its capo, chords on or off.
+  const openShare = async () => {
+    const views = await Promise.all(songs.map((s) => getSongView(s.id as number)));
+    setSheets(songs.map((s, i) => sheetOf(s, views[i].chordsOn ?? settings.defaultChordsOn)));
+    setShareMenu(true);
+  };
+  const shareItems: Item[] = shareMenu ? shareChoices({ name, text: () => setText(name, sheets), html: () => setHtml(name, sheets) }, showMessage) : [];
+  const menu: Item[] = shareMenu ? shareItems : [
     ...(songs.length > 0 ? [{ label: 'Reorder or remove songs', run: () => setEditing(true) }] : []),
     { label: 'Rename', run: () => setNewName(name) },
+    ...(songs.length > 0 ? [{ label: 'Share or print', stay: true, run: openShare }] : []),
     { label: 'Delete collection', danger: true, run: onDelete },
   ];
 
@@ -148,7 +162,10 @@ export default function CollectionDetailScreen() {
             <TouchableOpacity onPress={addSongs} accessibilityRole="button" accessibilityLabel="Add songs" style={styles.iconBtn}>
               <PlusIcon color={colors.accent} size={ICON.button} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" style={styles.iconBtn}>
+            <TouchableOpacity onPress={() => {
+                setShareMenu(false);
+                setMenuOpen(true);
+              }} accessibilityRole="button" accessibilityLabel="More" style={styles.iconBtn}>
               <MoreIcon color={colors.accent} size={ICON.button} />
             </TouchableOpacity>
           </>
@@ -258,7 +275,7 @@ export default function CollectionDetailScreen() {
                 key={it.label}
                 accessibilityRole="button"
                 onPress={() => {
-                  setMenuOpen(false);
+                  if (!it.stay) setMenuOpen(false);
                   it.run();
                 }}
                 style={styles.menuItem}

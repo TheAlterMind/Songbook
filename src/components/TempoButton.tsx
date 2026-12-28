@@ -7,7 +7,7 @@ import { TYPE, ICON } from '../theme/tokens';
 import { useClickEngine } from '../tools/useClickEngine';
 
 /** A song's tempo. Tapping it starts and stops an even click (no bar accent), without leaving the lyrics. */
-export default function TempoButton({ bpm }: { bpm: number }) {
+export default function TempoButton({ bpm, onPress }: { bpm: number; onPress?: () => void }) {
   const { colors } = useTheme();
   const [running, setRunning] = useState(false);
   const engine = useClickEngine(() => {}, () => setRunning(false));
@@ -19,6 +19,7 @@ export default function TempoButton({ bpm }: { bpm: number }) {
   }, [bpm]);
 
   const toggle = () => {
+    onPress?.();
     if (running) engine.stop();
     else engine.start(bpm, 1);
     setRunning(!running);

@@ -1,4 +1,5 @@
 import type { SongLine } from '../db/Database';
+import type { OwnShapes } from '../utils/ownShapes';
 
 /** One song as stored in a sync snapshot. Identified by uid, never by the local numeric id. */
 export interface SyncSong {
@@ -16,6 +17,7 @@ export interface SyncSong {
   /** Missing when never set, or when last written by a version from before these. */
   transpose?: number | null;
   capo?: number | null;
+  shapes?: OwnShapes | null;
   favorite: boolean;
   cover: string | null;
   lines: SongLine[];
@@ -89,6 +91,7 @@ function newestSong(a: SyncSong, b: SyncSong): SyncSong {
   if (won.tempo == null && other.tempo != null) kept.tempo = other.tempo;
   if (won.transpose == null && other.transpose != null) kept.transpose = other.transpose;
   if (won.capo == null && other.capo != null) kept.capo = other.capo;
+  if (won.shapes == null && other.shapes != null) kept.shapes = other.shapes;
   return Object.keys(kept).length ? { ...won, ...kept } : won;
 }
 

@@ -5,12 +5,11 @@ import { Text } from '../components/Typography';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON } from '../theme/tokens';
 import { ChevronRightIcon } from '../components/Icons';
-import { detectPitch, nearestGuitarString, TUNINGS } from './pitch';
+import { findNote, nearestGuitarString, NOTE_WINDOW as WINDOW, TUNINGS } from './pitch';
 import { useMicrophone } from './useMicrophone';
 
 type Reading = { name: string; octave: number; cents: number; frequency: number; stringLabel?: string };
 
-const WINDOW = 4096; // samples looked at each time, before halving the rate
 const HOP = 2048; // new samples needed before looking again (about 20 times a second)
 const IN_TUNE_CENTS = 5;
 const TUNING_KEY = 'songbook.tuner.tuning';
@@ -18,7 +17,7 @@ const SILENCE_MS = 1200; // without a clear note this long, the reading goes awa
 
 export default function Tuner({ active }: { active: boolean }) {
   const { colors, radius } = useTheme();
-  // The guitar tuning in use, chosen from the list under the Tuning button.
+  // The tuning in use, chosen from the list under the Tuning button.
   const [tuningId, setTuningId] = useState(TUNINGS[0].id);
   const [pickerOpen, setPickerOpen] = useState(false);
   const tuning = TUNINGS.find((t) => t.id === tuningId) ?? TUNINGS[0];
@@ -66,10 +65,7 @@ export default function Tuner({ active }: { active: boolean }) {
     if (sinceLook.current < HOP) return;
     sinceLook.current = 0;
 
-    // Halving the rate is plenty for notes up to a few kHz and makes the search four times cheaper.
-    const half = new Float32Array(WINDOW / 2);
-    for (let i = 0; i < half.length; i++) half[i] = (r[2 * i] + r[2 * i + 1]) / 2;
-    const found = detectPitch(half, sampleRate / 2, 60, 1200);
+    const found = findNote(r, sampleRate, tuningRef.current.strings);
 
     const now = Date.now();
     if (!found || found.clarity < 0.7) {
@@ -155,17 +151,21 @@ export default function Tuner({ active }: { active: boolean }) {
 
       {pickerOpen && (
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 6 }}>
-          {TUNINGS.map((t) => {
+          {TUNINGS.map((t, i) => {
             const on = t.id === tuning.id;
             return (
+              <React.Fragment key={t.id}>
+              {t.group !== TUNINGS[i - 1]?.group && (
+                <Text accessibilityRole="header" style={{ fontSize: TYPE.small, color: colors.neutral500, paddingHorizontal: 16, paddingTop: i ? 14 : 6, paddingBottom: 2 }}>{t.group}</Text>
+              )}
               <TouchableOpacity
-                key={t.id}
                 onPress={() => chooseTuning(t.id)}
                 style={{ height: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
               >
                 <Text style={{ fontSize: TYPE.body, color: colors.text }}>{t.label}</Text>
                 {on && <Text style={{ fontSize: TYPE.body, color: colors.accent }}>{'✓'}</Text>}
               </TouchableOpacity>
+              </React.Fragment>
             );
           })}
         </View>

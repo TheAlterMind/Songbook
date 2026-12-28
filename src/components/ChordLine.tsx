@@ -10,6 +10,8 @@ type Props = {
   textColor: string;
   chordColor: string;
   showChords: boolean;
+  /** Called with the chord tapped. Without it chords cannot be tapped. */
+  onChord?: (chord: string) => void;
 };
 
 type Box = { x: number; y: number };
@@ -23,7 +25,7 @@ type Box = { x: number; y: number };
  * on the same row would touch, the later chord is nudged right just enough to leave a gap, measured from
  * the real rendered positions. With chords off (or none in the line) it is plain text without brackets.
  */
-export default function ChordLine({ text, fontSize, textColor, chordColor, showChords }: Props) {
+export default function ChordLine({ text, fontSize, textColor, chordColor, showChords, onChord }: Props) {
   const parsed = useMemo(() => parseInlineChords(text), [text]);
   // Measured layout: each word's position in the line, each part's x inside its word, each chord's width.
   const [wordPos, setWordPos] = useState<Record<number, Box>>({});
@@ -130,8 +132,9 @@ export default function ChordLine({ text, fontSize, textColor, chordColor, showC
                   {!!part.chord && (
                     // A wide absolute box (Text alone is capped at its one-letter-wide parent on the web), with
                     // the chord shrunk to its own width inside so it can be measured.
-                    <View style={{ position: 'absolute', left: shift[idx], bottom: 0, width: 400, alignItems: 'flex-start' }}>
+                    <View pointerEvents="box-none" style={{ position: 'absolute', left: shift[idx], bottom: 0, width: 400, alignItems: 'flex-start' }}>
                     <Text
+                      onPress={onChord && (() => onChord(part.chord))}
                       onLayout={(e) => put(setChordW, idx, round(e.nativeEvent.layout.width), (a, b) => a === b)}
                       numberOfLines={1}
                       style={{
