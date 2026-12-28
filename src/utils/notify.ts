@@ -11,8 +11,11 @@ export function errorText(e: unknown): string {
   return (e as any)?.message || 'Something went wrong.';
 }
 
-/** Asks for a go-ahead before something that can't be undone. The browser's confirm on web, an alert on a phone. */
-export function confirmThen(title: string, message: string, confirmText: string, run: () => void) {
+/**
+ * Asks for a go-ahead before something that loses work. The browser's confirm on web (its buttons are always OK and
+ * Cancel), an alert on a phone.
+ */
+export function confirmThen(title: string, message: string, confirmText: string, run: () => void, cancelText = 'Cancel') {
   if (Platform.OS === 'web') {
     if (window.confirm(`${title}\n\n${message}`)) run();
     return;
@@ -22,7 +25,7 @@ export function confirmThen(title: string, message: string, confirmText: string,
     title,
     message,
     [
-      { text: 'Cancel', style: 'cancel' },
+      { text: cancelText, style: 'cancel' },
       { text: confirmText, style: 'destructive', onPress: run },
     ],
     { cancelable: true }

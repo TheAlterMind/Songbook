@@ -223,6 +223,22 @@ export function MetronomeIcon({ color = '#000', size = 20, strokeWidth = 3.2 }: 
   );
 }
 
+/** A microphone outline, for following the singing. */
+export function MicIcon({ color = '#000', size = 20, strokeWidth = 3.2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5.5 11a6.5 6.5 0 0 0 13 0 M12 17.5V21 M9 21h6"
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth / 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 /** A tuning fork outline, for the guitar tuner. */
 export function TunerIcon({ color = '#000', size = 20, strokeWidth = 3.2 }: IconProps) {
   return (

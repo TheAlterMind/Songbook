@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useInterfaceScale } from './scale';
 import { ACCENT_OPTIONS, Colors, darkColors, lightColors, RADIUS } from './tokens';
@@ -106,6 +106,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     () => (lightMode ? lightColors(accent) : darkColors(accent)),
     [lightMode, accent]
   );
+
+  // The browser draws the scrollbars. Without this they stay white on the dark theme.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const page = document.documentElement.style;
+    page.colorScheme = lightMode ? 'light' : 'dark';
+    page.scrollbarColor = `${colors.neutral500} transparent`;
+  }, [lightMode, colors.neutral500]);
 
   return (
     <ThemeContext.Provider value={{ colors, radius: RADIUS, settings, updateSettings, resetSettings, loaded, wide }}>

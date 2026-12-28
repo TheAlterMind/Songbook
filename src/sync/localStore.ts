@@ -23,6 +23,9 @@ export async function getSyncSnapshot(): Promise<Snapshot> {
     language: r.language ?? '',
     year: r.year ?? '',
     key: r.key ?? '',
+    tempo: r.tempo ?? undefined,
+    transpose: r.transpose ?? undefined,
+    capo: r.capo ?? undefined,
     favorite: !!r.favorite,
     cover: r.cover ?? null,
     lines: JSON.parse(r.linesJson || '[]'),
@@ -55,8 +58,8 @@ export async function applySnapshot(merged: Snapshot): Promise<void> {
   const db = await getDb();
   await db.withTransactionAsync(async () => {
     // Songs
-    const localSongs = await db.getAllAsync<{ id: number; uid: string; updatedAt: number | null; deletedAt: number | null }>(
-      'SELECT id, uid, updatedAt, deletedAt FROM songs'
+    const localSongs = await db.getAllAsync<{ id: number; uid: string; updatedAt: number | null; deletedAt: number | null; tempo: string | null; transpose: number | null; capo: number | null }>(
+      'SELECT id, uid, updatedAt, deletedAt, tempo, transpose, capo FROM songs'
     );
     const songByUid = new Map(localSongs.map((s) => [s.uid, s]));
     const keptSongUids = new Set<string>();
@@ -65,17 +68,21 @@ export async function applySnapshot(merged: Snapshot): Promise<void> {
       const have = songByUid.get(s.uid);
       const values = [
         s.title, s.artist, s.album, s.genre, s.mood, s.language, s.year, s.key,
-        s.favorite ? 1 : 0, JSON.stringify(s.lines), s.cover, s.updatedAt, s.deletedAt,
+        s.favorite ? 1 : 0, JSON.stringify(s.lines), s.cover, s.updatedAt, s.deletedAt, s.tempo ?? null,
+        s.transpose ?? null, s.capo ?? null,
       ];
       if (!have) {
         await db.runAsync(
-          `INSERT INTO songs (title, artist, album, genre, mood, language, year, key, favorite, linesJson, cover, updatedAt, deletedAt, createdAt, uid)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO songs (title, artist, album, genre, mood, language, year, key, favorite, linesJson, cover, updatedAt, deletedAt, tempo, transpose, capo, createdAt, uid)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ...values, s.createdAt, s.uid
         );
-      } else if (have.updatedAt !== s.updatedAt || (have.deletedAt ?? null) !== s.deletedAt) {
+      } else if (
+        have.updatedAt !== s.updatedAt || (have.deletedAt ?? null) !== s.deletedAt || have.tempo !== (s.tempo ?? null) ||
+        have.transpose !== (s.transpose ?? null) || have.capo !== (s.capo ?? null)
+      ) {
         await db.runAsync(
-          `UPDATE songs SET title=?, artist=?, album=?, genre=?, mood=?, language=?, year=?, key=?, favorite=?, linesJson=?, cover=?, updatedAt=?, deletedAt=? WHERE id=?`,
+          `UPDATE songs SET title=?, artist=?, album=?, genre=?, mood=?, language=?, year=?, key=?, favorite=?, linesJson=?, cover=?, updatedAt=?, deletedAt=?, tempo=?, transpose=?, capo=? WHERE id=?`,
           ...values, have.id
         );
       }

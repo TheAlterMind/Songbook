@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { View, Animated, PanResponder, Platform, TouchableOpacity, StyleSheet } from 'react-native';
 import { Text } from './Typography';
 import { TYPE } from '../theme/tokens';
@@ -41,6 +41,8 @@ const SwipeRow = forwardRef<
   const restRef = useRef(0);
   const isOpenRef = useRef(false);
   const startRef = useRef(0);
+  // Which side's buttons are showing. The others can't be reached by keyboard or screen reader.
+  const [shown, setShown] = useState<'left' | 'right' | null>(null);
 
   // A stable identity for this row's close function, so closeOther can tell whether it is this row's.
   const closeRef = useRef<() => void>(() => {});
@@ -54,6 +56,7 @@ const SwipeRow = forwardRef<
     closeOther = closeSelf;
     isOpenRef.current = true;
     restRef.current = target;
+    setShown(target > 0 ? 'left' : 'right');
     slideTo(target);
   };
   const open = () => {
@@ -62,6 +65,7 @@ const SwipeRow = forwardRef<
   const close = () => {
     isOpenRef.current = false;
     restRef.current = 0;
+    setShown(null);
     if (closeOther === closeSelf) closeOther = null;
     slideTo(0);
   };
@@ -109,8 +113,9 @@ const SwipeRow = forwardRef<
   return (
     <View style={{ borderRadius: radius, overflow: 'hidden' }}>
       {leftAction && (
-        <Animated.View style={[styles.left, { width: leftWidth, opacity: leftOpacity }]}>
+        <Animated.View {...hiddenUnless(shown === 'left')} style={[styles.left, { width: leftWidth, opacity: leftOpacity }]}>
           <TouchableOpacity
+            focusable={shown === 'left'}
             onPress={() => {
               close();
               leftAction.onPress();
@@ -124,10 +129,11 @@ const SwipeRow = forwardRef<
         </Animated.View>
       )}
       {rightActions.length > 0 && (
-        <Animated.View style={[styles.actions, { width: rightWidth, opacity: actionsOpacity }]}>
+        <Animated.View {...hiddenUnless(shown === 'right')} style={[styles.actions, { width: rightWidth, opacity: actionsOpacity }]}>
           {rightActions.map((a) => (
             <TouchableOpacity
               key={a.label}
+              focusable={shown === 'right'}
               onPress={() => {
                 close();
                 a.onPress();
@@ -149,6 +155,15 @@ const SwipeRow = forwardRef<
 });
 
 export default SwipeRow;
+
+/** Hides a layer from screen readers on Android, iOS and web while it is not showing. */
+function hiddenUnless(showing: boolean) {
+  return {
+    'aria-hidden': !showing,
+    accessibilityElementsHidden: !showing,
+    importantForAccessibility: showing ? ('auto' as const) : ('no-hide-descendants' as const),
+  };
+}
 
 const styles = StyleSheet.create({
   actions: { position: 'absolute', right: 0, top: 0, bottom: 0, flexDirection: 'row' },

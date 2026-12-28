@@ -15,7 +15,7 @@ type ToastApi = {
 const ToastContext = createContext<ToastApi>({ showUndo: () => {}, showMessage: () => {} });
 export const useToast = () => useContext(ToastContext);
 
-const UNDO_VISIBLE_MS = 6000;
+const UNDO_VISIBLE_MS = 10000;
 const MESSAGE_VISIBLE_MS = 3000;
 
 /** A snackbar shown above the bottom menu, with an Undo button when there is something to undo. One message at a time. */
@@ -58,7 +58,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   setToast(null);
                   undo?.();
                 }}
+                accessibilityRole="button"
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{ paddingVertical: 8, paddingHorizontal: 10, marginRight: -10 }}
               >
                 <Text style={{ fontSize: TYPE.label, fontWeight: '500', color: colors.accent }}>Undo</Text>
               </TouchableOpacity>

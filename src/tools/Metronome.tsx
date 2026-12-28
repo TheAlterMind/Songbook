@@ -3,6 +3,7 @@ import { View, TouchableOpacity, Animated, Platform } from 'react-native';
 import { Text } from '../components/Typography';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE } from '../theme/tokens';
+import { getMetronome, saveMetronome } from '../utils/tempo';
 import { useClickEngine } from './useClickEngine';
 import VerticalSlider from './VerticalSlider';
 
@@ -16,6 +17,7 @@ const SIDE = 68; // width of the two slider columns
 const LABEL = 28; // height of the BPM and Beats labels above the sliders
 const GAP = 8; // between a label and its slider
 const MIN_SLIDER = 160;
+const MIN_SPACE = 300; // less height than this and the sliders give way to - and + buttons
 
 const clampBpm = (n: number) => Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(n)));
 
@@ -33,7 +35,28 @@ export default function Metronome() {
   const [holding, setHolding] = useState<null | 'bpm' | 'beats'>(null); // which slider head is being held
   const taps = useRef<number[]>([]);
 
-  const engine = useClickEngine((n) => setBeat(n));
+  const engine = useClickEngine(
+    (n) => setBeat(n),
+    () => {
+      setRunning(false);
+      setBeat(-1);
+    }
+  );
+
+  // Opens as it was left. A change is saved once it settles, not at every step of a drag.
+  const loaded = useRef(false);
+  useEffect(() => {
+    getMetronome().then((m) => {
+      if (m.bpm) setBpm(clampBpm(m.bpm));
+      if (m.beats) setBeats(Math.max(MIN_BEATS, Math.min(MAX_BEATS, m.beats)));
+      loaded.current = true;
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded.current) return;
+    const timer = setTimeout(() => saveMetronome(bpm, beats), 400);
+    return () => clearTimeout(timer);
+  }, [bpm, beats]);
 
   // A quick swell on each beat, bigger on the 1.
   const pulse = useRef(new Animated.Value(1)).current;
@@ -87,6 +110,8 @@ export default function Metronome() {
     );
   }
 
+  // A short, wide window (a browser or the desktop app) has no room for the sliders: buttons take their place.
+  const short = space > 0 && space < MIN_SPACE;
   const sliderHeight = Math.max(MIN_SLIDER, space - LABEL - GAP);
   // Sizes that give way a little on a short screen so nothing overlaps.
   const tapSize = Math.max(104, Math.min(156, Math.floor(space * 0.3)));
@@ -114,9 +139,70 @@ export default function Metronome() {
     />
   );
 
+  const stepper = (name: string, value: number, change: (by: number) => void) => (
+    <View style={{ alignItems: 'center', gap: 6 }}>
+      <Text style={{ fontSize: TYPE.small, color: colors.neutral500 }}>{name}</Text>
+      <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: '500', color: colors.text }}>{value}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {[-1, 1].map((by) => (
+          <TouchableOpacity
+            key={by}
+            onPress={() => change(by)}
+            accessibilityRole="button"
+            accessibilityLabel={`${name} ${by < 0 ? 'down' : 'up'}`}
+            style={{ width: 48, height: 44, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text style={{ fontSize: TYPE.title, color: colors.accent }}>{by < 0 ? '−' : '+'}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+
+  const tapCircle = (size: number) => (
+    // The ring pulses on every beat: accent on the 1, grey on the rest. Idle it stays accent.
+    <Animated.View style={{ transform: [{ scale: pulse }] }}>
+      <TouchableOpacity
+        onPress={tapTempo}
+        activeOpacity={0.6}
+        accessibilityRole="button"
+        accessibilityLabel="Tap tempo"
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: 3,
+          borderColor: running && beat > 0 ? colors.neutral500 : colors.accent,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Text style={{ fontSize: TYPE.body, color: colors.text }}>Tap</Text>
+        <Text style={{ fontSize: TYPE.body, color: colors.text }}>tempo</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  const startButton = (width: number) => (
+    <TouchableOpacity
+      onPress={toggle}
+      style={{ width, height: 56, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Text style={{ fontSize: TYPE.body, fontWeight: '500', color: colors.accent100 }}>{running ? 'Stop' : 'Start'}</Text>
+    </TouchableOpacity>
+  );
+
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSpace(e.nativeEvent.layout.height)}>
-      {space > 0 && (
+      {short && (
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {stepper('BPM', bpm, (by) => setBpm((v) => clampBpm(v + by)))}
+          {tapCircle(100)}
+          {startButton(104)}
+          {stepper('Beats', beats, (by) => setBeats((v) => Math.max(MIN_BEATS, Math.min(MAX_BEATS, v + by))))}
+        </View>
+      )}
+      {space > 0 && !short && (
         <View style={{ height: space, flexDirection: 'row', alignItems: 'stretch', gap: 12 }}>
           {/* Tempo. */}
           <View style={{ width: SIDE, alignItems: 'center', gap: GAP }}>
@@ -133,36 +219,11 @@ export default function Metronome() {
               </Text>
             </View>
 
-            {/* The ring pulses on every beat: accent on the 1, grey on the rest. Idle it stays accent. */}
-            <Animated.View style={{ transform: [{ scale: pulse }] }}>
-              <TouchableOpacity
-                onPress={tapTempo}
-                activeOpacity={0.6}
-                accessibilityRole="button"
-                accessibilityLabel="Tap tempo"
-                style={{
-                  width: tapSize,
-                  height: tapSize,
-                  borderRadius: tapSize / 2,
-                  borderWidth: 3,
-                  borderColor: running && beat > 0 ? colors.neutral500 : colors.accent,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ fontSize: TYPE.body, color: colors.text }}>Tap</Text>
-                <Text style={{ fontSize: TYPE.body, color: colors.text }}>tempo</Text>
-              </TouchableOpacity>
-            </Animated.View>
+            {tapCircle(tapSize)}
 
             <View style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end', paddingTop: 14, paddingBottom: 48 }}>
-              <TouchableOpacity
-                onPress={toggle}
-                // As wide as the Tap tempo circle above it.
-                style={{ width: tapSize, height: 56, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text style={{ fontSize: TYPE.body, fontWeight: '500', color: colors.accent100 }}>{running ? 'Stop' : 'Start'}</Text>
-              </TouchableOpacity>
+              {/* As wide as the Tap tempo circle above it. */}
+              {startButton(tapSize)}
             </View>
           </View>
 

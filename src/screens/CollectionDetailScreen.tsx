@@ -1,12 +1,15 @@
-import React, { useCallback, useState } from 'react';
-import { View, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
-import { Text } from '../components/Typography';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, FlatList, TouchableOpacity, Pressable, StyleSheet, BackHandler } from 'react-native';
+import { Text, TextInput } from '../components/Typography';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON, LAYOUT } from '../theme/tokens';
-import { getCollectionSongIds, getSongsByIds, getAllCollections, setCollectionOrder, Song } from '../db/Database';
-import { BackChevronIcon } from '../components/Icons';
-import { errorText, notify } from '../utils/notify';
+import { getCollectionSongIds, getSongsByIds, getAllCollections, renameCollection, setCollectionOrder, setSongInCollection, Song } from '../db/Database';
+import { BackChevronIcon, MoreIcon, PlusIcon } from '../components/Icons';
+import { useToast } from '../components/Toast';
+import { confirmThen, errorText, notify } from '../utils/notify';
+import { deleteCollectionWithUndo } from '../utils/undoDelete';
+import { onLibraryChanged } from '../utils/libraryEvents';
 
 export default function CollectionDetailScreen() {
   const navigation = useNavigation<any>();
@@ -15,7 +18,11 @@ export default function CollectionDetailScreen() {
   const { colors, radius } = useTheme();
   const [songs, setSongs] = useState<Song[]>([]);
   const [name, setName] = useState('');
-  const [reordering, setReordering] = useState(false);
+  const [editing, setEditing] = useState(false); // each row shows its move and remove buttons
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [newName, setNewName] = useState<string | null>(null); // the name being typed, null when not renaming
+  const [loaded, setLoaded] = useState(false);
+  const { showUndo } = useToast();
 
   const load = useCallback(async () => {
     const ids = await getCollectionSongIds(collectionId);
@@ -24,6 +31,7 @@ export default function CollectionDetailScreen() {
     setSongs(ids.map((id) => byId.get(id)).filter((s): s is Song => !!s));
     const cols = await getAllCollections();
     setName(cols.find((c) => c.id === collectionId)?.name || '');
+    setLoaded(true);
   }, [collectionId]);
 
   useFocusEffect(
@@ -31,6 +39,70 @@ export default function CollectionDetailScreen() {
       load();
     }, [load])
   );
+
+  // Reload when something changed elsewhere, such as Undo on a song deleted from here.
+  useEffect(() => onLibraryChanged(load), [load]);
+
+  // The Back key closes what is open on this screen before it leaves it.
+  useEffect(() => {
+    if (!menuOpen && !editing && newName === null) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (menuOpen) setMenuOpen(false);
+      else if (newName !== null) setNewName(null);
+      else setEditing(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [menuOpen, editing, newName]);
+
+  const addSongs = () => navigation.navigate('AddSongs', { collectionId, name });
+
+  const saveName = async () => {
+    const next = (newName ?? '').trim();
+    if (!next) return;
+    try {
+      await renameCollection(collectionId, next);
+      setName(next);
+      setNewName(null);
+    } catch (e) {
+      notify('Could not rename', errorText(e));
+    }
+  };
+
+  const remove = async (song: Song) => {
+    const order = songs.map((s) => s.id as number);
+    const left = songs.filter((s) => s.id !== song.id);
+    setSongs(left);
+    if (left.length === 0) setEditing(false);
+    try {
+      await setSongInCollection(collectionId, song.id as number, false);
+      showUndo(`Removed "${song.title}"`, async () => {
+        // Back in, and back in its old place.
+        await setSongInCollection(collectionId, song.id as number, true);
+        const now = await getCollectionSongIds(collectionId);
+        const rest = now.filter((id) => id !== song.id);
+        rest.splice(Math.min(order.indexOf(song.id as number), rest.length), 0, song.id as number);
+        await setCollectionOrder(collectionId, rest);
+        load();
+      });
+    } catch (e) {
+      notify('Could not remove the song', errorText(e));
+      load();
+    }
+  };
+
+  const onDelete = () =>
+    confirmThen(`Delete "${name}"?`, 'Its songs stay in your library.', 'Delete', () => {
+      deleteCollectionWithUndo({ id: collectionId, name }, showUndo)
+        .then(() => navigation.goBack())
+        .catch((e) => notify('Could not delete', errorText(e)));
+    });
+
+  const menu = [
+    ...(songs.length > 0 ? [{ label: 'Reorder or remove songs', run: () => setEditing(true) }] : []),
+    { label: 'Rename', run: () => setNewName(name) },
+    { label: 'Delete collection', danger: true, run: onDelete },
+  ];
 
   const queue = songs.map((s) => s.id as number);
   const open = (songId: number) => navigation.navigate('Detail', { songId, queue });
@@ -57,7 +129,7 @@ export default function CollectionDetailScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <View style={{ paddingTop: LAYOUT.top, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ paddingTop: LAYOUT.top, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center' }}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           accessibilityLabel="Back"
@@ -68,20 +140,67 @@ export default function CollectionDetailScreen() {
         <Text style={{ fontSize: TYPE.title, fontWeight: '500', color: colors.text, flex: 1 }} numberOfLines={1}>
           {name}
         </Text>
-        {songs.length > 0 && !reordering && textButton('Play', () => open(queue[0]))}
-        {songs.length > 1 && textButton(reordering ? 'Done' : 'Reorder', () => setReordering((r) => !r))}
+        {editing ? (
+          textButton('Done', () => setEditing(false))
+        ) : (
+          <>
+            {songs.length > 0 && textButton('Play', () => open(queue[0]))}
+            <TouchableOpacity onPress={addSongs} accessibilityRole="button" accessibilityLabel="Add songs" style={styles.iconBtn}>
+              <PlusIcon color={colors.accent} size={ICON.button} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="More" style={styles.iconBtn}>
+              <MoreIcon color={colors.accent} size={ICON.button} />
+            </TouchableOpacity>
+          </>
+        )}
       </View>
+      {newName !== null && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 20, paddingRight: 12, paddingTop: 10 }}>
+          <TextInput
+            autoFocus
+            value={newName}
+            onChangeText={setNewName}
+            onSubmitEditing={saveName}
+            returnKeyType="done"
+            accessibilityLabel="Collection name"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              backgroundColor: colors.surface,
+              borderRadius: radius.md,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              fontSize: TYPE.body,
+              color: colors.text,
+            }}
+          />
+          {textButton('Cancel', () => setNewName(null))}
+          {textButton('Save', saveName)}
+        </View>
+      )}
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={songs}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={{ padding: 20, gap: 8 }}
         ListEmptyComponent={
-          <Text style={{ textAlign: 'center', color: colors.neutral500, marginTop: 40 }}>No songs in this collection yet.</Text>
+          !loaded ? null : (
+            <View style={{ alignItems: 'center', gap: 16, marginTop: 40 }}>
+              <Text style={{ color: colors.neutral500 }}>No songs in this collection yet.</Text>
+              <TouchableOpacity
+                onPress={addSongs}
+                accessibilityRole="button"
+                style={{ backgroundColor: colors.accent, borderRadius: radius.md, height: LAYOUT.iconButton, paddingHorizontal: 28, justifyContent: 'center' }}
+              >
+                <Text style={{ fontSize: TYPE.body, color: colors.accent100 }}>Add songs</Text>
+              </TouchableOpacity>
+            </View>
+          )
         }
         renderItem={({ item, index }) => (
           <TouchableOpacity
-            onPress={() => (reordering ? undefined : open(item.id as number))}
-            activeOpacity={reordering ? 1 : 0.2}
+            onPress={() => (editing ? undefined : open(item.id as number))}
+            activeOpacity={editing ? 1 : 0.2}
             style={{ backgroundColor: colors.surface, borderRadius: radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
           >
             <Text style={{ width: 22, fontSize: TYPE.small, color: colors.neutral500, textAlign: 'right' }}>{index + 1}</Text>
@@ -93,7 +212,7 @@ export default function CollectionDetailScreen() {
                 {item.artist}
               </Text>
             </View>
-            {reordering && (
+            {editing && (
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <TouchableOpacity
                   accessibilityLabel={`Move ${item.title} up`}
@@ -115,16 +234,61 @@ export default function CollectionDetailScreen() {
                     <BackChevronIcon color={colors.accent} size={ICON.button - 4} />
                   </View>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${item.title} from this collection`}
+                  onPress={() => remove(item)}
+                  style={[styles.moveBtn, { borderColor: colors.divider, marginLeft: 8 }]}
+                >
+                  <View style={{ transform: [{ rotate: '45deg' }] }}>
+                    <PlusIcon color={colors.danger} size={ICON.button - 4} />
+                  </View>
+                </TouchableOpacity>
               </View>
             )}
           </TouchableOpacity>
         )}
       />
+      {menuOpen && (
+        <>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <View style={[styles.menu, { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md }]}>
+            {menu.map((it) => (
+              <TouchableOpacity
+                key={it.label}
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  it.run();
+                }}
+                style={styles.menuItem}
+              >
+                <Text style={{ fontSize: TYPE.body, color: it.danger ? colors.danger : colors.text }}>{it.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  iconBtn: { width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' },
+  // The same menu as on the song screen.
+  menu: {
+    position: 'absolute',
+    top: LAYOUT.top + LAYOUT.iconButton - 2,
+    right: 10,
+    borderWidth: 1,
+    paddingVertical: 6,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  menuItem: { height: 44, paddingHorizontal: 16, justifyContent: 'center' },
   moveBtn: { width: 40, height: 36, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

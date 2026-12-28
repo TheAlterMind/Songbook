@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, TouchableOpacity, ScrollView, Pressable, StyleSheet, BackHandler, Animated, StatusBar, GestureResponderEvent } from 'react-native';
 import { Text } from '../components/Typography';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
@@ -6,21 +6,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON, LAYOUT } from '../theme/tokens';
-import { getSong, Song } from '../db/Database';
+import { getSong, setTransposeAndCapo, Song } from '../db/Database';
 import { deleteWithUndo } from '../utils/undoDelete';
 import { markOpened } from '../utils/lastOpened';
+import { getSongView, saveSongView } from '../utils/songView';
+import { tempoOf } from '../utils/tempo';
 import { hasSeenHint, markHintSeen } from '../utils/hints';
 import { useToast } from '../components/Toast';
-import { notify, errorText } from '../utils/notify';
+import { confirmThen, notify, errorText } from '../utils/notify';
 import { Switch } from '../components/Controls';
+import TempoButton from '../components/TempoButton';
 import ChordLine from '../components/ChordLine';
+import ValueStepper from '../components/ValueStepper';
 import { hasInlineChords, inlineLine } from '../utils/chords';
-import { BackChevronIcon, MoreIcon, FullscreenIcon, ExitFullscreenIcon } from '../components/Icons';
+import { MAX_CAPO, MAX_TRANSPOSE, stepsOf, transposeLines } from '../utils/transpose';
+import { LyricFollower, sungText } from '../listen/follow';
+import { languageOf } from '../listen/language';
+import { canListen, useListening } from '../listen/useListening';
+import { BackChevronIcon, MicIcon, MoreIcon, FullscreenIcon, ExitFullscreenIcon } from '../components/Icons';
 
 export default function DetailScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const { songId, queue } = route.params as { songId: number; queue?: number[] };
+  const { songId, queue, startFull, startListening } = route.params as {
+    songId: number;
+    queue?: number[];
+    startFull?: boolean;
+    startListening?: boolean;
+  };
   const insets = useSafeAreaInsets();
   const { colors, radius, settings } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -31,10 +44,25 @@ export default function DetailScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      getSong(songId).then((s) => setSong(s));
+      // The song shows once its own text size and chord choice are known, so it does not jump.
+      Promise.all([getSong(songId), getSongView(songId)]).then(([s, view]) => {
+        if (view.fontSize) setFontSize(view.fontSize);
+        if (view.chordsOn !== undefined) setChordsOn(view.chordsOn);
+        setSong(s);
+      });
       markOpened(songId);
     }, [songId])
   );
+
+  const changeFontSize = (by: number) => {
+    const next = Math.max(16, Math.min(36, fontSize + by));
+    setFontSize(next);
+    saveSongView(songId, { fontSize: next });
+  };
+  const changeChords = (on: boolean) => {
+    setChordsOn(on);
+    saveSongView(songId, { chordsOn: on });
+  };
 
   // Keep the screen on while this song is on screen, if asked to.
   useFocusEffect(
@@ -48,7 +76,7 @@ export default function DetailScreen() {
   );
 
   // Full screen: only the lyrics. The Back key leaves it before it leaves the song.
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(!!startFull);
 
   // The Back key closes the menu, then full screen, instead of leaving the song.
   useEffect(() => {
@@ -114,6 +142,7 @@ export default function DetailScreen() {
     // locationY is relative to whichever line was touched, so compare the screen position instead.
     const pageY = e.nativeEvent.pageY;
     const scrollTo = (back: boolean) => {
+      handUntil.current = Date.now() + 4000;
       const page = Math.max(100, viewH.current - 48); // a little overlap so no line is lost
       scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + (back ? -page : page)), animated: true });
     };
@@ -121,25 +150,89 @@ export default function DetailScreen() {
     areaRef.current.measureInWindow((_x, top, _w, height) => scrollTo(pageY < top + height / 2));
   };
 
+  // Moved to the key asked for, then down by the capo: the chords shown are the shapes to play.
+  const transpose = stepsOf(song?.transpose, -MAX_TRANSPOSE, MAX_TRANSPOSE);
+  const capo = stepsOf(song?.capo, 0, MAX_CAPO);
+  const written = useMemo(() => (song?.lines ?? []).map(inlineLine), [song?.lines]);
+  const shownLines = useMemo(() => transposeLines(written, transpose - capo), [written, transpose, capo]);
+
+  // Following the singing: the line being sung is marked and kept in the upper part of the screen.
+  const sung = useMemo(() => written.map(sungText), [written]);
+  const follower = useMemo(() => new LyricFollower(written), [written]);
+  const language = useMemo(() => languageOf(song?.language, sung.join(' ')), [song?.language, sung]);
+  const phrases = useMemo(() => [...new Set(sung.filter(Boolean))].slice(0, 100), [sung]);
+  const [sungLine, setSungLine] = useState(-1);
+  const lyricsTop = useRef(0);
+  const lineTops = useRef<number[]>([]);
+  // After a scroll by hand the lyrics stay where they were put for a moment.
+  const handUntil = useRef(0);
+  const scrolledByHand = () => {
+    handUntil.current = Date.now() + 4000;
+  };
+  const listening = useListening({
+    language,
+    phrases,
+    onHeard: (text, final) => {
+      const line = follower.hear(text, final);
+      if (line >= 0) setSungLine(line);
+    },
+  });
+  const listenOn = listening.status !== 'off';
+  useEffect(() => {
+    const top = lineTops.current[sungLine];
+    if (!listenOn || top === undefined || Date.now() < handUntil.current) return;
+    const y = lyricsTop.current + top - viewH.current * 0.3;
+    scrollRef.current?.scrollTo({ y: Math.max(0, Math.min(y, contentH.current - viewH.current)), animated: true });
+  }, [sungLine, listenOn]);
+  useEffect(() => {
+    if (!listenOn) setSungLine(-1);
+  }, [listenOn]);
+  // Listening goes on into the next song of a collection, and ends when another screen opens.
+  const wantsListening = useRef(!!startListening);
+  useEffect(() => {
+    if (!song || !wantsListening.current) return;
+    wantsListening.current = false;
+    if (canListen && follower.hasWords) listening.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [song]);
+  useFocusEffect(useCallback(() => listening.stop, [listening.stop]));
+  // Nobody touches the screen while playing, so it must not go dark.
+  useEffect(() => {
+    if (!listenOn) return;
+    activateKeepAwakeAsync('listening').catch(() => {});
+    return () => {
+      deactivateKeepAwake('listening').catch(() => {});
+    };
+  }, [listenOn]);
+
   if (!song) return null;
 
-  const hasChords = hasInlineChords(song.lines.map((l) => ({ text: inlineLine(l) })));
+  const hasChords = hasInlineChords(written.map((text) => ({ text })));
+  const changeKey = (nextTranspose: number, nextCapo: number) => {
+    setSong({ ...song, transpose: nextTranspose, capo: nextCapo });
+    setTransposeAndCapo(songId, nextTranspose, nextCapo).catch((e) => notify('Could not save the key', errorText(e)));
+  };
 
   // Opened from a collection: Previous and Next walk through it in order. Replacing the screen keeps Back
   // returning to the collection instead of piling up one screen per song.
   const place = queue ? queue.indexOf(songId) : -1;
   const hasQueue = !!queue && queue.length > 1 && place >= 0;
+  const tempo = tempoOf(song.tempo);
+  // With a tempo beside them the size buttons are narrower, so all three controls fit on a small phone.
+  const sizeBtn = [styles.sizeBtn, tempo != null && { width: 56 }];
   const go = (by: -1 | 1) => {
     if (!queue) return;
     const next = queue[place + by];
-    if (next != null) navigation.replace('Detail', { songId: next, queue });
+    if (next != null) navigation.replace('Detail', { songId: next, queue, startFull: full, startListening: listenOn });
   };
 
   const onDelete = () => {
     setMenuOpen(false);
-    deleteWithUndo(song, showUndo)
-      .then(() => navigation.goBack())
-      .catch((e) => notify('Could not delete', errorText(e)));
+    confirmThen(`Delete "${song.title}"?`, 'It is also removed from your collections.', 'Delete', () => {
+      deleteWithUndo(song, showUndo)
+        .then(() => navigation.goBack())
+        .catch((e) => notify('Could not delete', errorText(e)));
+    });
   };
 
   const items = [
@@ -167,6 +260,16 @@ export default function DetailScreen() {
             {song.title}
           </Text>
         </TouchableOpacity>
+        {canListen && follower.hasWords && (
+          <TouchableOpacity
+            onPress={listenOn ? listening.stop : listening.start}
+            accessibilityRole="button"
+            accessibilityLabel={listenOn ? 'Stop following my singing' : 'Follow my singing'}
+            style={[styles.iconBtn, listenOn && { backgroundColor: colors.accent }]}
+          >
+            <MicIcon color={listenOn ? colors.accent100 : colors.accent} size={ICON.button} />
+          </TouchableOpacity>
+        )}
         <TouchableOpacity onPress={() => setFull(true)} accessibilityLabel="Full screen" style={styles.iconBtn}>
           <FullscreenIcon color={colors.accent} size={ICON.button} />
         </TouchableOpacity>
@@ -195,44 +298,86 @@ export default function DetailScreen() {
           contentH.current = h;
           syncThumb();
         }}
+        onScrollBeginDrag={scrolledByHand}
         scrollEventThrottle={16}
       >
         {/* The controls are the first thing in the scroll: they are there when you open the song, and they
             move out of the way while you read. */}
-        {!full && (
-        <View style={styles.toolbar}>
+        {/* Hidden, not removed, in full screen, so a click that is running carries on. */}
+        <View style={[styles.toolbar, full && { display: 'none' }]}>
           <View style={[styles.sizeGroup, { borderColor: colors.divider }]}>
             <TouchableOpacity
-              onPress={() => setFontSize((f) => Math.max(16, f - 2))}
+              onPress={() => changeFontSize(-2)}
               accessibilityLabel="Smaller text"
-              style={styles.sizeBtn}
+              style={sizeBtn}
             >
               <Text style={{ color: colors.accent, fontSize: TYPE.small, fontWeight: '600' }}>A</Text>
             </TouchableOpacity>
             <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: colors.divider }} />
             <TouchableOpacity
-              onPress={() => setFontSize((f) => Math.min(36, f + 2))}
+              onPress={() => changeFontSize(2)}
               accessibilityLabel="Larger text"
-              style={styles.sizeBtn}
+              style={sizeBtn}
             >
               <Text style={{ color: colors.accent, fontSize: TYPE.title, fontWeight: '600' }}>A</Text>
             </TouchableOpacity>
           </View>
+          {tempo != null && <TempoButton bpm={tempo} />}
           {hasChords && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={{ fontSize: TYPE.label, color: colors.text }}>Chords</Text>
-              <Switch value={chordsOn} onChange={setChordsOn} />
+              <Switch value={chordsOn} onChange={changeChords} />
             </View>
           )}
         </View>
+        {hasChords && chordsOn && (
+          <View style={[styles.keyRow, full && { display: 'none' }]}>
+            <ValueStepper
+              label="Key"
+              shown={transpose > 0 ? `+${transpose}` : transpose < 0 ? `\u2212${-transpose}` : '0'}
+              value={transpose}
+              min={-MAX_TRANSPOSE}
+              max={MAX_TRANSPOSE}
+              onChange={(v) => changeKey(v, capo)}
+              lessLabel="Key down a semitone"
+              moreLabel="Key up a semitone"
+            />
+            <ValueStepper
+              label="Capo"
+              shown={capo ? String(capo) : 'None'}
+              value={capo}
+              min={0}
+              max={MAX_CAPO}
+              onChange={(v) => changeKey(transpose, v)}
+              lessLabel="Capo down a fret"
+              moreLabel="Capo up a fret"
+            />
+          </View>
+        )}
+        {/* The controls are hidden in full screen, but the capo still has to go on the right fret. */}
+        {full && hasChords && chordsOn && capo > 0 && (
+          <Text style={{ fontSize: TYPE.label, color: colors.neutral500, marginBottom: 8 }}>Capo {capo}</Text>
         )}
 
-        <Pressable onPress={onLyricsTap} style={{ flexGrow: 1 }}>
-          {song.lines.map((line, i) => (
+        <Pressable
+          onPress={onLyricsTap}
+          onLayout={(e) => {
+            lyricsTop.current = e.nativeEvent.layout.y;
+          }}
+          style={{ flexGrow: 1 }}
+        >
+          {shownLines.map((line, i) => (
             // A chord sits right on the line it belongs to; the space between lines separates the lines.
-            <View key={i} style={{ marginBottom: 8 }}>
+            <View
+              key={i}
+              onLayout={(e) => {
+                lineTops.current[i] = e.nativeEvent.layout.y;
+              }}
+              style={{ marginBottom: 8 }}
+            >
+              {listenOn && i === sungLine && <View style={[styles.sungMark, { backgroundColor: colors.accent }]} />}
               {/* Light text on a dark page: a little more leading and tracking than the default. */}
-              <ChordLine text={inlineLine(line)} fontSize={fontSize} textColor={colors.text} chordColor={colors.accent} showChords={chordsOn} />
+              <ChordLine text={line} fontSize={fontSize} textColor={colors.text} chordColor={colors.accent} showChords={chordsOn} />
             </View>
           ))}
         </Pressable>
@@ -254,11 +399,11 @@ export default function DetailScreen() {
       )}
       </View>
 
-      {pagingHint && (
+      {pagingHint && !listenOn && (
         <TouchableOpacity
           onPress={dismissPagingHint}
           activeOpacity={0.9}
-          style={[styles.pagingHint, { backgroundColor: colors.surface, borderColor: colors.divider, bottom: Math.max(insets.bottom, 12) + 12 }]}
+          style={[styles.pagingHint, { backgroundColor: colors.surface, borderColor: colors.divider, bottom: Math.max(insets.bottom, 12) + 12 + (hasQueue ? 62 : 0) }]}
         >
           <Text style={{ fontSize: TYPE.small, lineHeight: TYPE.small * 1.5, color: colors.text, textAlign: 'center' }}>
             Double-tap the lower half to scroll a page down, the upper half to go back up.
@@ -276,7 +421,21 @@ export default function DetailScreen() {
         </TouchableOpacity>
       )}
 
-      {hasQueue && !full && (
+      {/* What it hears, so you can see whether it follows. It is also how to stop it in full screen. */}
+      {listenOn && (
+        <View style={[styles.listenBar, { borderTopColor: colors.divider, paddingBottom: hasQueue ? 8 : Math.max(insets.bottom, 8) }]}>
+          <MicIcon color={colors.accent} size={ICON.inline} />
+          <Text numberOfLines={1} ellipsizeMode="head" style={{ flex: 1, minWidth: 0, fontSize: TYPE.small, color: colors.neutral500 }}>
+            {listening.heard || (listening.status === 'on' ? `Listening (${language.name})` : 'Starting...')}
+          </Text>
+          <TouchableOpacity onPress={listening.stop} accessibilityRole="button" style={styles.listenStop}>
+            <Text style={{ fontSize: TYPE.label, color: colors.accent }}>Stop</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* In full screen the header is gone, so the bar also says which song this is. */}
+      {hasQueue && (
         <View
           style={{
             flexDirection: 'row',
@@ -297,9 +456,14 @@ export default function DetailScreen() {
           >
             <Text style={{ color: colors.accent, fontSize: TYPE.body }}>Previous</Text>
           </TouchableOpacity>
-          <Text style={{ fontSize: TYPE.small, color: colors.neutral500, minWidth: 54, textAlign: 'center' }}>
-            {place + 1} / {queue!.length}
-          </Text>
+          <View style={{ flexGrow: full ? 1.4 : 0, flexShrink: 1, flexBasis: full ? 0 : 54, alignItems: 'center' }}>
+            {full && (
+              <Text numberOfLines={1} style={{ fontSize: TYPE.small, color: colors.text }}>{song.title}</Text>
+            )}
+            <Text style={{ fontSize: TYPE.small, color: colors.neutral500, textAlign: 'center' }}>
+              {place + 1} / {queue!.length}
+            </Text>
+          </View>
           <TouchableOpacity
             onPress={() => go(1)}
             disabled={place === queue!.length - 1}
@@ -350,7 +514,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
   },
   menuItem: { height: 44, paddingHorizontal: 16, justifyContent: 'center' },
-  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingBottom: 18 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingBottom: 18 },
+  sungMark: { position: 'absolute', left: -11, top: 2, bottom: 2, width: 3, borderRadius: 2 },
+  listenBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, paddingRight: 8, paddingTop: 8, borderTopWidth: 1 },
+  listenStop: { height: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  keyRow: { flexDirection: 'row', gap: 10, paddingBottom: 18 },
   pagingHint: { position: 'absolute', left: 20, right: 20, borderWidth: 1, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 16 },
   exitFull: {
     position: 'absolute',
@@ -363,7 +531,7 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   sizeGroup: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
-  sizeBtn: { width: 112, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sizeBtn: { width: 100, height: 44, alignItems: 'center', justifyContent: 'center' },
   thumbTrack: { position: 'absolute', right: 3, top: 0, bottom: 0, width: 3 },
   queueBtn: { flex: 1, height: 40, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

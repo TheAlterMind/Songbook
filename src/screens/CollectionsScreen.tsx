@@ -1,12 +1,15 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
-import { confirmThen } from '../utils/notify';
+import { confirmThen, errorText, notify } from '../utils/notify';
+import { deleteCollectionWithUndo } from '../utils/undoDelete';
+import { onLibraryChanged } from '../utils/libraryEvents';
+import { useToast } from '../components/Toast';
 import { Text, TextInput } from '../components/Typography';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON } from '../theme/tokens';
 import { useTabBarSpace } from '../components/TabBar';
-import { getAllCollections, addCollection, deleteCollection, getCollectionSongIds, Collection } from '../db/Database';
+import { getAllCollections, addCollection, getCollectionSongIds, Collection } from '../db/Database';
 import { ChevronRightIcon } from '../components/Icons';
 import ScreenHeader from '../components/ScreenHeader';
 
@@ -14,6 +17,7 @@ export default function CollectionsScreen() {
   const navigation = useNavigation<any>();
   const { colors, radius } = useTheme();
   const tabSpace = useTabBarSpace();
+  const { showUndo } = useToast();
   const [collections, setCollections] = useState<(Collection & { count: number })[]>([]);
   const [name, setName] = useState('');
 
@@ -31,17 +35,20 @@ export default function CollectionsScreen() {
     }, [load])
   );
 
+  // Reload after Undo.
+  useEffect(() => onLibraryChanged(load), [load]);
+
+  // A new collection opens at once, ready for its songs.
   const onAdd = async () => {
     if (!name.trim()) return;
-    await addCollection(name.trim());
+    const id = await addCollection(name.trim());
     setName('');
-    load();
+    navigation.navigate('CollectionDetail', { collectionId: id });
   };
 
   const onLongPress = (c: Collection) => {
-    confirmThen('Delete this collection?', c.name, 'Delete', async () => {
-      await deleteCollection(c.id as number);
-      load();
+    confirmThen(`Delete "${c.name}"?`, 'Its songs stay in your library.', 'Delete', () => {
+      deleteCollectionWithUndo(c, showUndo).catch((e) => notify('Could not delete', errorText(e)));
     });
   };
 
@@ -65,8 +72,8 @@ export default function CollectionsScreen() {
               alignItems: 'center',
             }}
           >
-            <View>
-              <Text style={{ fontSize: TYPE.body, fontWeight: '500', color: colors.text }}>{item.name}</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ fontSize: TYPE.body, fontWeight: '500', color: colors.text }} numberOfLines={1}>{item.name}</Text>
               <Text style={{ fontSize: TYPE.small, color: colors.neutral500, marginTop: 2 }}>
                 {item.count} {item.count === 1 ? 'song' : 'songs'}
               </Text>
@@ -79,6 +86,8 @@ export default function CollectionsScreen() {
             <TextInput
               value={name}
               onChangeText={setName}
+              onSubmitEditing={onAdd}
+              returnKeyType="done"
               placeholder="New collection name"
               placeholderTextColor={colors.neutral500}
               style={{

@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import { Text, TextInput } from './Typography';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE } from '../theme/tokens';
+import { isBracketChord } from '../utils/chords';
 
 type Props = {
   value: string;
@@ -11,7 +12,7 @@ type Props = {
   minHeight?: number;
 };
 
-const CHORD = /(\[[^\[\]\s][^\[\]]*\])/g;
+const BRACKET = /(\[[^\[\]\s][^\[\]]*\])/g;
 const PAD = 10;
 
 /**
@@ -32,8 +33,8 @@ export default function ChordInput({ value, onChangeText, placeholder, minHeight
     borderRadius: radius.md,
   };
 
-  const parts = value.split(CHORD).map((s, i) =>
-    i % 2 === 1 ? (
+  const parts = value.split(BRACKET).map((s, i) =>
+    i % 2 === 1 && isBracketChord(s.slice(1, -1)) ? (
       <Text key={i} style={{ color: colors.accent, fontWeight: '600' }}>
         {s}
       </Text>

@@ -17,6 +17,12 @@ export interface Song {
   language?: string;
   year?: string;
   key?: string;
+  /** Beats per minute, as typed. '' when there is none; missing when a version from before tempos saved the song. */
+  tempo?: string;
+  /** Semitones the chords are moved by on screen; the lyrics keep them as written. Missing when never set. */
+  transpose?: number;
+  /** The fret the capo is on. Missing when never set. */
+  capo?: number;
   favorite?: boolean;
   /** Album cover URL. null: not looked up yet. '': looked up, none found. */
   cover?: string | null;
@@ -147,7 +153,10 @@ async function initSchema(db: SQLite.SQLiteDatabase) {
         cover TEXT,
         uid TEXT,
         updatedAt INTEGER,
-        deletedAt INTEGER
+        deletedAt INTEGER,
+        tempo TEXT,
+        transpose INTEGER,
+        capo INTEGER
       );
       CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);
       CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
@@ -175,6 +184,12 @@ async function initSchema(db: SQLite.SQLiteDatabase) {
     // Libraries made before covers existed get the column added.
     const songCols = await columnsOf('songs');
     if (!songCols.includes('cover')) await db.execAsync('ALTER TABLE songs ADD COLUMN cover TEXT');
+
+    // Tempo came later. Songs from before stay NULL, which sync reads as "not known here".
+    if (!songCols.includes('tempo')) await db.execAsync('ALTER TABLE songs ADD COLUMN tempo TEXT');
+    for (const col of ['transpose', 'capo']) {
+      if (!songCols.includes(col)) await db.execAsync(`ALTER TABLE songs ADD COLUMN ${col} INTEGER`);
+    }
 
     // Libraries made before sync get stable ids, edit times and delete markers.
     const collectionCols = await columnsOf('collections');
@@ -230,6 +245,9 @@ function rowToSong(row: any): Song {
     language: row.language ?? '',
     year: row.year ?? '',
     key: row.key ?? '',
+    tempo: row.tempo ?? undefined,
+    transpose: row.transpose ?? undefined,
+    capo: row.capo ?? undefined,
     favorite: !!row.favorite,
     cover: row.cover ?? null,
     lines: JSON.parse(row.linesJson || '[]'),
@@ -244,8 +262,8 @@ export async function addSong(song: Song): Promise<number> {
   const database = await getDb();
   const now = Date.now();
   const result = await database.runAsync(
-    `INSERT INTO songs (title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO songs (title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt, tempo, transpose, capo)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     song.title,
     song.artist,
     song.album ?? '',
@@ -259,7 +277,10 @@ export async function addSong(song: Song): Promise<number> {
     now,
     song.cover ?? null,
     newUid(),
-    now
+    now,
+    song.tempo ?? '',
+    song.transpose ?? null,
+    song.capo ?? null
   );
   markLocalEdit();
   return result.lastInsertRowId as number;
@@ -272,7 +293,7 @@ export async function updateSong(song: Song): Promise<void> {
   const changed = !!before && (before.title !== song.title || before.artist !== song.artist || (before.album ?? '') !== (song.album ?? ''));
   if (changed) await database.runAsync('UPDATE songs SET cover=NULL WHERE id=?', song.id as number);
   await database.runAsync(
-    `UPDATE songs SET title=?, artist=?, album=?, genre=?, mood=?, language=?, year=?, key=?, favorite=?, linesJson=?, updatedAt=? WHERE id=?`,
+    `UPDATE songs SET title=?, artist=?, album=?, genre=?, mood=?, language=?, year=?, key=?, favorite=?, linesJson=?, tempo=COALESCE(?, tempo), updatedAt=? WHERE id=?`,
     song.title,
     song.artist,
     song.album ?? '',
@@ -283,6 +304,7 @@ export async function updateSong(song: Song): Promise<void> {
     song.key ?? '',
     song.favorite ? 1 : 0,
     JSON.stringify(song.lines || []),
+    song.tempo ?? null,
     Date.now(),
     song.id as number
   );
@@ -299,6 +321,13 @@ export async function setSongCover(id: number, cover: string | null): Promise<vo
 export async function setFavorite(id: number, favorite: boolean): Promise<void> {
   const database = await getDb();
   await database.runAsync('UPDATE songs SET favorite=?, updatedAt=? WHERE id=?', favorite ? 1 : 0, Date.now(), id);
+  markLocalEdit();
+}
+
+/** Saves how far the song's chords are moved and where its capo is. */
+export async function setTransposeAndCapo(id: number, transpose: number, capo: number): Promise<void> {
+  const database = await getDb();
+  await database.runAsync('UPDATE songs SET transpose=?, capo=?, updatedAt=? WHERE id=?', transpose, capo, Date.now(), id);
   markLocalEdit();
 }
 
@@ -322,8 +351,8 @@ export async function restoreSong(song: Song, collectionIds: number[]): Promise<
   }
   // The row is gone (should not happen): put it back under its old id.
   await database.runAsync(
-    `INSERT OR REPLACE INTO songs (id, title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO songs (id, title, artist, album, genre, mood, language, year, key, favorite, linesJson, createdAt, cover, uid, updatedAt, tempo, transpose, capo)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     song.id as number,
     song.title,
     song.artist,
@@ -338,7 +367,10 @@ export async function restoreSong(song: Song, collectionIds: number[]): Promise<
     song.createdAt ?? now,
     song.cover ?? null,
     song.uid ?? newUid(),
-    now
+    now,
+    song.tempo ?? null,
+    song.transpose ?? null,
+    song.capo ?? null
   );
   for (const cid of collectionIds) await setSongInCollection(cid, song.id as number, true);
   markLocalEdit();
@@ -368,24 +400,15 @@ export async function duplicateSong(id: number): Promise<number | null> {
     language: song.language,
     year: song.year,
     key: song.key,
+    tempo: song.tempo,
+    transpose: song.transpose,
+    capo: song.capo,
     favorite: false,
     cover: song.cover,
     lines: song.lines,
   });
 }
 
-export async function searchSongs(query: string): Promise<Song[]> {
-  const database = await getDb();
-  const like = `%${query}%`;
-  const rows = await database.getAllAsync<any>(
-    'SELECT * FROM songs WHERE deletedAt IS NULL AND (title LIKE ? OR artist LIKE ? OR album LIKE ? OR linesJson LIKE ?)',
-    like,
-    like,
-    like,
-    like
-  );
-  return rows.map(rowToSong);
-}
 
 // ---- Collections ----
 
@@ -408,6 +431,19 @@ export async function deleteCollection(id: number): Promise<void> {
   const database = await getDb();
   const now = Date.now();
   await database.runAsync('UPDATE collections SET deletedAt=?, updatedAt=? WHERE id=?', now, now, id);
+  markLocalEdit();
+}
+
+/** Brings a deleted collection back (used by Undo). Its links were kept, so its songs come back with it. */
+export async function restoreCollection(id: number): Promise<void> {
+  const database = await getDb();
+  await database.runAsync('UPDATE collections SET deletedAt=NULL, updatedAt=? WHERE id=?', Date.now(), id);
+  markLocalEdit();
+}
+
+export async function renameCollection(id: number, name: string): Promise<void> {
+  const database = await getDb();
+  await database.runAsync('UPDATE collections SET name=?, updatedAt=? WHERE id=?', name, Date.now(), id);
   markLocalEdit();
 }
 
@@ -490,7 +526,8 @@ export async function getAllDataForExport() {
   const collections = await getAllCollections();
   const database = await getDb();
   const links = await database.getAllAsync<{ collection_id: number; song_id: number }>(
-    'SELECT collection_id, song_id FROM collection_songs WHERE deleted=0'
+    // In set order: an import adds them one by one.
+    'SELECT collection_id, song_id FROM collection_songs WHERE deleted=0 ORDER BY collection_id, position'
   );
   return { songs, collections, links, exportedAt: Date.now(), version: 1 };
 }
@@ -502,14 +539,18 @@ export async function importData(data: {
 }) {
   const existing = await getAllSongs();
   const keyOf = (s: Song) => `${s.title.trim().toLowerCase()}|${s.artist.trim().toLowerCase()}`;
-  const existingKeys = new Set(existing.map(keyOf));
+  const existingIds = new Map(existing.map((s) => [keyOf(s), s.id as number]));
 
   const oldIdToNewId = new Map<number, number>();
+  // Songs in the file that are already here, by their id in the file.
+  const oldIdToExistingId = new Map<number, number>();
   let imported = 0;
   let skipped = 0;
 
   for (const song of data.songs || []) {
-    if (existingKeys.has(keyOf(song))) {
+    const have = existingIds.get(keyOf(song));
+    if (have != null) {
+      if (song.id != null) oldIdToExistingId.set(song.id, have);
       skipped++;
       continue;
     }
@@ -522,18 +563,22 @@ export async function importData(data: {
   const collectionNameToId = new Map<string, number>();
   existingCollections.forEach((c) => collectionNameToId.set(c.name, c.id as number));
 
+  const newCollections = new Set<string>();
   for (const col of data.collections || []) {
     if (!collectionNameToId.has(col.name)) {
       const newId = await addCollection(col.name);
       collectionNameToId.set(col.name, newId);
+      newCollections.add(col.name);
     }
   }
 
   for (const link of data.links || []) {
-    const newSongId = oldIdToNewId.get(link.song_id);
-    if (newSongId == null) continue;
     const col = (data.collections || []).find((c) => c.id === link.collection_id);
     if (!col) continue;
+    // A collection that comes back gets all its songs. One that is already here only gets the songs just added, so
+    // a song taken out of it since the export stays out.
+    const newSongId = oldIdToNewId.get(link.song_id) ?? (newCollections.has(col.name) ? oldIdToExistingId.get(link.song_id) : undefined);
+    if (newSongId == null) continue;
     const newCollectionId = collectionNameToId.get(col.name);
     if (newCollectionId == null) continue;
     await setSongInCollection(newCollectionId, newSongId, true);

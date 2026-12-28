@@ -21,9 +21,9 @@ A private songbook that belongs to the player: the library lives on the device, 
 ## Operating Context
 
 - Used on an Android phone (primary), in a browser, and as a Windows desktop app built from the web export.
-- Songs are added by searching for lyrics online ("Find lyrics") or by pasting them; each song can hold chords on its lines, a cover, and details such as artist, album, key, genre, mood, language and year.
+- Songs are added by searching for lyrics online ("Find lyrics") or by pasting them; each song can hold chords on its lines, a cover, a tempo, and details such as artist, album, key, genre, mood, language and year.
 - Songs are grouped into ordered collections, sorted by title, artist, year, genre, key, mood, favourites, date added or date last opened, and viewed at three card detail levels.
-- Reading happens on the song screen: text size, chords on or off, full screen, and double-tap paging.
+- Reading happens on the song screen: text size and chords on or off (both remembered per song on each device), a click at the song's tempo, full screen, and double-tap paging.
 - Tools: a metronome and a guitar tuner (several guitar tunings), opened from Settings.
 
 ## Capabilities and Constraints
@@ -33,7 +33,7 @@ A private songbook that belongs to the player: the library lives on the device, 
 - The same look on every device (phone, web, desktop).
 - Built with Expo (React Native), so one codebase serves all three targets.
 - Tools live in Settings, not in the main menu. The main menu holds the library, collections, add (Find lyrics), a random-song dice and Settings.
-- Undecided: whether songs are ever shared with other people; whether the phone version gets landscape or tablet layouts; chord transposition and per-song tempo.
+- Undecided: whether songs are ever shared with other people; whether the phone version gets landscape or tablet layouts.
 
 ## Brand Commitments
 

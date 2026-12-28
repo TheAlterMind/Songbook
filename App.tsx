@@ -18,6 +18,7 @@ import EditScreen from './src/screens/EditScreen';
 import AddScreen from './src/screens/AddScreen';
 import WebSearchScreen from './src/screens/WebSearchScreen';
 import BrowserScreen from './src/screens/BrowserScreen';
+import AddSongsScreen from './src/screens/AddSongsScreen';
 import AddToCollectionScreen from './src/screens/AddToCollectionScreen';
 import CoverPickerScreen from './src/screens/CoverPickerScreen';
 import { ToastProvider } from './src/components/Toast';
@@ -85,6 +86,7 @@ function RootNavigator() {
             <Stack.Screen name="Edit" component={EditScreen} />
             <Stack.Screen name="Detail" component={DetailScreen} />
             <Stack.Screen name="CollectionDetail" component={CollectionDetailScreen} />
+            <Stack.Screen name="AddSongs" component={AddSongsScreen} />
             <Stack.Screen name="AddToCollection" component={AddToCollectionScreen} />
             <Stack.Screen name="CoverPicker" component={CoverPickerScreen} />
           </Stack.Navigator>

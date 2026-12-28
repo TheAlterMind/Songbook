@@ -11,6 +11,11 @@ export interface SyncSong {
   language: string;
   year: string;
   key: string;
+  /** Missing when the song was last written by a version from before tempos. */
+  tempo?: string | null;
+  /** Missing when never set, or when last written by a version from before these. */
+  transpose?: number | null;
+  capo?: number | null;
   favorite: boolean;
   cover: string | null;
   lines: SongLine[];
@@ -62,15 +67,29 @@ function mergeById<T extends { updatedAt: number }>(
   local: T[],
   remote: T[],
   keyOf: (x: T) => string,
-  isDeleted: (x: T) => boolean
+  isDeleted: (x: T) => boolean,
+  pick: (a: T, b: T) => T = (a, b) => newest(a, b, isDeleted)
 ): T[] {
   const byKey = new Map<string, T>();
   for (const item of local) byKey.set(keyOf(item), item);
   for (const item of remote) {
     const have = byKey.get(keyOf(item));
-    byKey.set(keyOf(item), have ? newest(have, item, isDeleted) : item);
+    byKey.set(keyOf(item), have ? pick(have, item) : item);
   }
   return [...byKey.values()];
+}
+
+const songDeleted = (s: SyncSong) => s.deletedAt != null;
+
+/** The newer song. An older version drops the fields it does not know, so what it does not mention is kept from the other copy. */
+function newestSong(a: SyncSong, b: SyncSong): SyncSong {
+  const won = newest(a, b, songDeleted);
+  const other = won === a ? b : a;
+  const kept: Partial<SyncSong> = {};
+  if (won.tempo == null && other.tempo != null) kept.tempo = other.tempo;
+  if (won.transpose == null && other.transpose != null) kept.transpose = other.transpose;
+  if (won.capo == null && other.capo != null) kept.capo = other.capo;
+  return Object.keys(kept).length ? { ...won, ...kept } : won;
 }
 
 /** Merges two snapshots song by song. Pure: it reads nothing and writes nothing. */
@@ -79,7 +98,7 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot | null, now: nu
   const other = remote ?? empty;
   const expired = (deletedAt: number | null) => deletedAt != null && now - deletedAt > TOMBSTONE_TTL_MS;
 
-  const songs = mergeById(local.songs, other.songs, (s) => s.uid, (s) => s.deletedAt != null).filter(
+  const songs = mergeById(local.songs, other.songs, (s) => s.uid, songDeleted, newestSong).filter(
     (s) => !expired(s.deletedAt)
   );
   const collections = mergeById(local.collections, other.collections, (c) => c.uid, (c) => c.deletedAt != null).filter(

@@ -73,7 +73,7 @@ export function parseChordSheet(text: string): SongLine[] {
 export type ChordPart = { chord: string; text: string };
 
 export interface InlineChords {
-  /** The line with every [chord] removed. */
+  /** The line with every [chord] removed; other brackets stay. */
   plain: string;
   hasChords: boolean;
   /** Parts grouped into words (a word keeps its trailing space), so wrapping never splits a word. */
@@ -82,21 +82,30 @@ export interface InlineChords {
 
 const INLINE_CHORD = /\[([^\[\]\s][^\[\]]*)\]/g;
 
+// Looser than CHORD, since the brackets already say "chord": also am7, G6/9, F#m7/11, C7(b9), B♭, CΔ7.
+const BRACKET_CHORD =
+  /^\(?[A-Ha-h][#b♯♭]?(?:(?:maj|min|mi|ma|m|M|dim|aug|sus|add|no|omit|\+|-|°|ø|Δ|#|b|♯|♭|\/)?\d+|maj|min|m|M|dim|aug|sus|alt|\+|-|°|ø|Δ|[(),])*(?:\/[A-Ha-h][#b♯♭]?)?\)?\*?$/;
+const REPEAT = /^\(?(?:x\d+|\d+x)\)?$/i;
+
+/** Whether the text inside a [bracket] is a chord. Notes such as x2, spoken or Chorus are not. */
+export function isBracketChord(inside: string): boolean {
+  const tokens = inside.trim().split(/\s+|-(?=[A-H])/).filter(Boolean);
+  // Bar lines and N.C. come from converted chord sheets and belong with the chords.
+  return tokens.every((t) => BRACKET_CHORD.test(t) || FILLER.test(t)) && tokens.some((t) => !REPEAT.test(t));
+}
+
 /**
  * Splits a line at every [chord]. The chord belongs to the text that follows it, so it is drawn above the
- * first letter after the bracket. A line that is only a label such as [Chorus] or [Verse 1] is left as it is.
+ * first letter after the bracket. Other brackets, such as [Chorus] or [x2], stay in the text as they are.
  */
 export function parseInlineChords(text: string): InlineChords {
-  const trimmed = text.trim();
-  const label = /^\[[^\[\]]+\]$/.test(trimmed) && !CHORD.test(trimmed.slice(1, -1).trim());
-  if (label) return { plain: text, hasChords: false, words: [] };
-
   const parts: ChordPart[] = [];
   let last = 0;
   let pending = '';
   let m: RegExpExecArray | null;
   INLINE_CHORD.lastIndex = 0;
   while ((m = INLINE_CHORD.exec(text))) {
+    if (!isBracketChord(m[1])) continue;
     const before = text.slice(last, m.index);
     if (before || pending) parts.push({ chord: pending, text: before });
     pending = m[1].trim();
@@ -135,7 +144,7 @@ export function hasInlineChords(lines: { text: string }[]): boolean {
   return lines.some((l) => parseInlineChords(l.text).hasChords);
 }
 
-/** Writes a chord row into its lyric line as [chords], each at the column it sat in. */
+/** Writes a chord row into its lyric line as [chords], each at the column it sat in. A repeat (x2) goes to the end. */
 export function mergeChordRow(text: string, chordRow: string): string {
   const row = chordRow.replace(/\s+$/, '');
   if (!row.trim()) return text;
@@ -143,13 +152,17 @@ export function mergeChordRow(text: string, chordRow: string): string {
   const found: { at: number; chord: string }[] = [];
   const re = /\S+/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(row))) found.push({ at: m.index, chord: m[0] });
+  let repeats = '';
+  while ((m = re.exec(row))) {
+    if (REPEAT.test(m[0])) repeats += ` [${m[0]}]`;
+    else found.push({ at: m.index, chord: m[0] });
+  }
   for (let i = found.length - 1; i >= 0; i--) {
     const { at, chord } = found[i];
     if (out.length < at) out = out.padEnd(at, ' ');
     out = out.slice(0, at) + '[' + chord + ']' + out.slice(at);
   }
-  return out;
+  return out + repeats;
 }
 
 /** A stored line as one string with inline [chords]; songs saved with the old chord rows are converted. */

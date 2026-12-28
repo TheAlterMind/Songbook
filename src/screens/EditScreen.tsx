@@ -9,6 +9,8 @@ import { getSong, updateSong, Song } from '../db/Database';
 import { errorText, notify } from '../utils/notify';
 import { StarIcon } from '../components/Icons';
 import { inlineLine } from '../utils/chords';
+import { tempoIsValid, TEMPO_ERROR } from '../utils/tempo';
+import { useDiscardGuard } from '../utils/useDiscardGuard';
 
 export default function EditScreen() {
   const navigation = useNavigation<any>();
@@ -25,6 +27,7 @@ export default function EditScreen() {
   const [language, setLanguage] = useState('');
   const [year, setYear] = useState('');
   const [key, setKey] = useState('');
+  const [tempo, setTempo] = useState('');
   const [favorite, setFavoriteLocal] = useState(false);
   const [lyricsText, setLyricsText] = useState('');
 
@@ -40,11 +43,28 @@ export default function EditScreen() {
       setLanguage(s.language || '');
       setYear(s.year || '');
       setKey(s.key || '');
+      setTempo(s.tempo || '');
       setFavoriteLocal(!!s.favorite);
       // Songs saved with the old chord rows are folded into the lyrics as [chords].
       setLyricsText(s.lines.map(inlineLine).join('\n'));
     });
   }, [songId]);
+
+  const s = loadedSong;
+  const dirty =
+    !!s &&
+    (title !== s.title ||
+      artist !== s.artist ||
+      album !== (s.album || '') ||
+      genre !== (s.genre || '') ||
+      mood !== (s.mood || '') ||
+      language !== (s.language || '') ||
+      year !== (s.year || '') ||
+      key !== (s.key || '') ||
+      tempo !== (s.tempo || '') ||
+      favorite !== !!s.favorite ||
+      lyricsText !== s.lines.map(inlineLine).join('\n'));
+  const markSaved = useDiscardGuard(dirty);
 
   if (!loadedSong) return null;
 
@@ -53,6 +73,14 @@ export default function EditScreen() {
 
 
   const onSave = async () => {
+    if (!title.trim() && !lyricsText.trim()) {
+      notify('Nothing to save', 'Add a title or some lyrics first.');
+      return;
+    }
+    if (!tempoIsValid(tempo)) {
+      notify('Check the tempo', TEMPO_ERROR);
+      return;
+    }
     const newLines = lines.map((text) => ({ text, chord: '' }));
     try {
       await updateSong({
@@ -65,6 +93,7 @@ export default function EditScreen() {
       language,
       year,
       key,
+      tempo,
       favorite,
       lines: newLines,
     });
@@ -72,6 +101,7 @@ export default function EditScreen() {
       notify('Could not save your changes', errorText(e));
       return;
     }
+    markSaved();
     navigation.goBack();
   };
 
@@ -133,15 +163,28 @@ export default function EditScreen() {
               />
             </Field>
           </TwoUp>
-          <Field label="Key" colors={colors}>
-            <TextInput
-              value={key}
-              onChangeText={setKey}
-              placeholder="e.g. G, Am"
-              style={inputStyle(colors, radius)}
-              placeholderTextColor={colors.neutral500}
-            />
-          </Field>
+          <TwoUp>
+            <Field label="Key" colors={colors}>
+              <TextInput
+                value={key}
+                onChangeText={setKey}
+                placeholder="e.g. G, Am"
+                style={inputStyle(colors, radius)}
+                placeholderTextColor={colors.neutral500}
+              />
+            </Field>
+            <Field label="Tempo (BPM)" colors={colors}>
+              <TextInput
+                value={tempo}
+                onChangeText={(t: string) => setTempo(t.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                maxLength={3}
+                placeholder="e.g. 96"
+                placeholderTextColor={colors.neutral500}
+                style={inputStyle(colors, radius)}
+              />
+            </Field>
+          </TwoUp>
 
           <TouchableOpacity
             onPress={() => setFavoriteLocal((v) => !v)}

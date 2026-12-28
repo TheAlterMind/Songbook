@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, TouchableOpacity, ScrollView } from 'react-native';
+import { Platform, View, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/Typography';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme, ACCENT_OPTIONS } from '../theme/ThemeContext';
@@ -9,6 +9,7 @@ import { useTabBarSpace } from '../components/TabBar';
 import { CAN_SCALE, SCALE_CHOICES } from '../theme/scale';
 import { ListItem, ListSection, OptionSheet, Switch, TonalButton } from '../components/Controls';
 import { getAllSongs } from '../db/Database';
+import { useToast } from '../components/Toast';
 import { exportLibrary, importLibrary } from '../utils/exportImport';
 import ScreenHeader from '../components/ScreenHeader';
 import { FONT_CHOICES, previewFamily } from '../theme/fonts';
@@ -86,9 +87,11 @@ export default function SettingsScreen() {
         ? `Synced ${ago(lastSynced)}.`
         : 'Keeps a copy of your songs in a hidden Drive folder and syncs it between your devices.';
 
+  const { showMessage } = useToast();
   const onExport = async () => {
     try {
-      await exportLibrary();
+      const count = await exportLibrary();
+      if (Platform.OS === 'web') showMessage(`Exporting ${count} ${count === 1 ? 'song' : 'songs'}`);
     } catch (e: any) {
       notify('Export failed', e?.message || 'Something went wrong.');
     }
@@ -98,7 +101,8 @@ export default function SettingsScreen() {
     try {
       const result = await importLibrary();
       if (result) {
-        notify('Import complete', `${result.imported} added, ${result.skipped} skipped (already in your library).`);
+        getAllSongs().then((s) => setSongCount(s.length));
+        notify('Import complete', `${result.imported} ${result.imported === 1 ? 'song' : 'songs'} added, ${result.skipped} skipped (already in your library).`);
       }
     } catch (e: any) {
       notify('Import failed', e?.message || 'Something went wrong.');

@@ -8,6 +8,8 @@ import { TYPE, LAYOUT } from '../theme/tokens';
 import { addSong, getAllSongs, SongLine } from '../db/Database';
 import { confirmThen, errorText, notify } from '../utils/notify';
 import { looksLikeChordSheet, parseChordSheet, inlineLine } from '../utils/chords';
+import { tempoIsValid, TEMPO_ERROR } from '../utils/tempo';
+import { useDiscardGuard } from '../utils/useDiscardGuard';
 
 export default function AddScreen() {
   const navigation = useNavigation<any>();
@@ -23,9 +25,11 @@ export default function AddScreen() {
   const [language, setLanguage] = useState('');
   const [year, setYear] = useState('');
   const [key, setKey] = useState('');
+  const [tempo, setTempo] = useState('');
   const [importedFrom, setImportedFrom] = useState('');
 
-  const loadLines = (lines: SongLine[]) => setPasteText(lines.map(inlineLine).join('\n'));
+  const joinLines = (lines: SongLine[]) => lines.map(inlineLine).join('\n');
+  const loadLines = (lines: SongLine[]) => setPasteText(joinLines(lines));
 
   useEffect(() => {
     const p: any = route.params || {};
@@ -37,6 +41,18 @@ export default function AddScreen() {
     if (p.prefillTitle) setTitle(p.prefillTitle);
     if (p.prefillArtist) setArtist(p.prefillArtist);
   }, [route.params]);
+
+  // An import that was only looked at can be left without a question; anything typed or changed asks first.
+  const p: any = route.params || {};
+  const importedText = p.prefillLines ? joinLines(p.prefillLines) : p.prefillLyrics || '';
+  const markSaved = useDiscardGuard(
+    pasteText !== importedText ||
+      title !== (p.prefillTitle || '') ||
+      artist !== (p.prefillArtist || '') ||
+      album !== (p.prefillAlbum || '') ||
+      key !== (p.prefillKey || '') ||
+      !!(genre || mood || language || year || tempo)
+  );
 
   const onCancel = () => navigation.goBack();
 
@@ -53,6 +69,7 @@ export default function AddScreen() {
       language,
       year,
       key,
+      tempo,
       favorite: false,
       lines: rawLines.map((text) => ({ text, chord: '' })),
     });
@@ -60,12 +77,21 @@ export default function AddScreen() {
       notify('Could not save the song', errorText(e));
       return;
     }
+    markSaved();
     // Back from the new song returns to the list, not to the search or Add screens it was reached through.
     navigation.reset({ index: 1, routes: [{ name: 'Tabs' }, { name: 'Detail', params: { songId: id } }] });
   };
 
   // Warn before saving a song that is already in the library (same title and artist).
   const onSave = async () => {
+    if (!title.trim() && !pasteText.trim()) {
+      notify('Nothing to save', 'Add a title or some lyrics first.');
+      return;
+    }
+    if (!tempoIsValid(tempo)) {
+      notify('Check the tempo', TEMPO_ERROR);
+      return;
+    }
     const shownTitle = title.trim() || 'Untitled';
     const shownArtist = artist.trim() || 'Unknown Artist';
     try {
@@ -159,14 +185,28 @@ export default function AddScreen() {
             />
           </Field>
         </TwoUp>
-        <Field label="Key" colors={colors}>
-          <TextInput
-            value={key}
-            onChangeText={setKey}
-            placeholderTextColor={colors.neutral500}
-            style={inputStyle(colors, radius)}
-          />
-        </Field>
+        <TwoUp>
+          <Field label="Key" colors={colors}>
+            <TextInput
+              value={key}
+              onChangeText={setKey}
+              placeholder="e.g. G, Am"
+              placeholderTextColor={colors.neutral500}
+              style={inputStyle(colors, radius)}
+            />
+          </Field>
+          <Field label="Tempo (BPM)" colors={colors}>
+            <TextInput
+              value={tempo}
+              onChangeText={(t: string) => setTempo(t.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              maxLength={3}
+              placeholder="e.g. 96"
+              placeholderTextColor={colors.neutral500}
+              style={inputStyle(colors, radius)}
+            />
+          </Field>
+        </TwoUp>
       </ScrollView>
       </KeyboardAvoidingView>
     </View>

@@ -4,15 +4,22 @@ import { File, Paths } from 'expo-file-system';
 import { nativeAudio } from './nativeAudio';
 import { makeClickWav } from './clickWav';
 
+// Only one click runs at a time: starting the metronome stops a song's click, and the other way round.
+let active: { stop: () => void } | null = null;
+
 /**
  * The metronome's sound and beat clock. `onBeat(n)` is called as each beat sounds, n counting from 0 within the bar.
  * On the web and in the desktop app the clicks are scheduled ahead on the audio clock (Web Audio). On a phone a
  * click track is generated as a WAV file and looped by expo-audio, so the spacing does not depend on JS timers;
  * the beat counter shown on screen follows its own timer started alongside.
+ * `onStopped` is called when another click takes over.
  */
-export function useClickEngine(onBeat: (beat: number) => void) {
+export function useClickEngine(onBeat: (beat: number) => void, onStopped?: () => void) {
   const onBeatRef = useRef(onBeat);
   onBeatRef.current = onBeat;
+  const onStoppedRef = useRef(onStopped);
+  onStoppedRef.current = onStopped;
+  const self = useRef({ stop: () => {} }).current;
 
   // The hook is called only when the module exists, which is fixed for the life of the app.
   const player = nativeAudio ? nativeAudio.useAudioPlayer(null) : null;
@@ -118,6 +125,8 @@ export function useClickEngine(onBeat: (beat: number) => void) {
 
   const start = useCallback((bpm: number, beats: number) => {
     if (s.running) return;
+    if (active && active !== self) active.stop();
+    active = self;
     s.running = true;
     s.bpm = bpm;
     s.beats = beats;
@@ -129,10 +138,16 @@ export function useClickEngine(onBeat: (beat: number) => void) {
   const stop = useCallback(() => {
     if (!s.running) return;
     s.running = false;
+    if (active === self) active = null;
     if (Platform.OS === 'web') stopWeb();
     else stopNative();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
+
+  self.stop = () => {
+    stop();
+    onStoppedRef.current?.();
+  };
 
   /** Changes the tempo or beats per bar while running. On a phone the click track is rebuilt and restarts at beat 1. */
   const update = useCallback((bpm: number, beats: number) => {
@@ -148,6 +163,7 @@ export function useClickEngine(onBeat: (beat: number) => void) {
     () => () => {
       if (!s.running) return;
       s.running = false;
+      if (active === self) active = null;
       if (Platform.OS === 'web') stopWeb();
       else stopNative();
     },

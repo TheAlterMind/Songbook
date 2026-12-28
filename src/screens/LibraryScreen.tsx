@@ -4,11 +4,12 @@ import { Text, TextInput } from '../components/Typography';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE, ICON, LAYOUT } from '../theme/tokens';
-import { getAllSongs, searchSongs, setFavorite, Song } from '../db/Database';
+import { getAllSongs, setFavorite, Song } from '../db/Database';
 import { deleteWithUndo } from '../utils/undoDelete';
 import { onLibraryChanged } from '../utils/libraryEvents';
 import { useToast } from '../components/Toast';
 import SwipeRow, { SwipeRowHandle, closeOpenRow, isAnyRowOpen } from '../components/SwipeRow';
+import { searchSongs } from '../utils/search';
 import { sortSongs, SORT_OPTIONS, DATE_SORTS } from '../utils/sort';
 import { getOpenedMap } from '../utils/lastOpened';
 import { hasSeenHint, markHintSeen } from '../utils/hints';
@@ -34,7 +35,6 @@ export default function LibraryScreen() {
   const [rowSize, setRowSize] = useState({ y: 0, h: 0, w: 0 });
   const [groupX, setGroupX] = useState(0);
   const [labelBox, setLabelBox] = useState({ x: 0, w: 0 });
-  const [matches, setMatches] = useState<Song[] | null>(null);
   // A one-time card that says what swiping a song does. It stays until it is dismissed.
   const [swipeHint, setSwipeHint] = useState(false);
   useEffect(() => {
@@ -81,20 +81,7 @@ export default function LibraryScreen() {
   }, [songs]);
 
   // Searching covers titles, artists, albums and lyric text; the results keep the chosen sort order.
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setMatches(null);
-      return;
-    }
-    let stale = false;
-    searchSongs(q)
-      .then((r) => !stale && setMatches(r))
-      .catch(() => !stale && setMatches([]));
-    return () => {
-      stale = true;
-    };
-  }, [query, songs]);
+  const matches = useMemo(() => (query.trim() ? searchSongs(songs, query) : null), [query, songs]);
 
   const sorted = useMemo(
     () => sortSongs((matches ?? songs).map((s) => ({ ...s, openedAt: opened[String(s.id)] })), settings.sortBy, settings.sortDir),
