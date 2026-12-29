@@ -20,6 +20,42 @@ function tint(level: number, accentHex: string, share = 0.05, factor = 1): strin
   return '#' + mix((n >> 16) & 255) + mix((n >> 8) & 255) + mix(n & 255);
 }
 
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const toHex = (parts: number[]) => '#' + parts.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('');
+
+/** How well two colours stand apart, 1 to 21 (WCAG). Small text needs 4.5. */
+export function contrast(a: string, b: string): number {
+  const light = (hex: string) => {
+    const [r, g, bl] = rgb(hex).map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : Math.pow((c / 255 + 0.055) / 1.055, 2.4)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const LIGHT_WELL = '#E8EEF0';
+/** White with some of the accent in it. */
+const wash = (accent: string) => toHex(rgb(accent).map((c) => 255 + (c - 255) * 0.24));
+
+/**
+ * The accent for the light theme. The accents are made to glow on black and are too pale for text on white, so each is
+ * darkened, in the same hue and just as vivid, until it can be read on every light surface.
+ */
+export function accentOnLight(accent: string): string {
+  const [r, g, b] = rgb(accent).map((c) => c / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const start = (max + min) / 2;
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * start - 1));
+  const at = (l: number) => {
+    const spread = sat * (1 - Math.abs(2 * l - 1));
+    return toHex([r, g, b].map((c) => 255 * (l - spread / 2 + (max === min ? 0 : ((c - min) / (max - min)) * spread))));
+  };
+  let l = start;
+  while (l > 0.1 && Math.min(contrast(at(l), LIGHT_WELL), contrast(at(l), wash(accent))) < 4.5) l -= 0.005;
+  return at(l);
+}
+
 export type Colors = {
   bg: string;
   surface: string; // cards, list rows, sheets
@@ -64,16 +100,16 @@ export function lightColors(accent: string): Colors {
     bg: '#F4F6F7',
     surface: '#FFFFFF',
     menuBg: '#FFFFFF',
-    well: '#E8EEF0',
+    well: LIGHT_WELL,
     text: '#111A1F',
     divider: '#DEE6E9',
-    neutral500: '#5F6E79',
+    neutral500: '#53616B',
     neutral700: '#C9D3D7',
     neutral800: '#E8EEF0',
-    accent100: '#0B0814',
-    accent800: '#E9E3FB',
+    accent100: '#FFFFFF',
+    accent800: wash(accent),
     outer: '#E9EEF0',
-    accent,
+    accent: accentOnLight(accent),
     danger: '#d9363e',
   };
 }

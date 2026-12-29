@@ -108,11 +108,11 @@ export default function EditScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()}>
           <Text style={{ fontSize: TYPE.title, color: colors.accent }}>Cancel</Text>
         </TouchableOpacity>
         <Text style={{ flex: 1, textAlign: 'center', fontSize: TYPE.title, color: colors.text, fontWeight: '500' }}>Edit song</Text>
-        <TouchableOpacity onPress={onSave}>
+        <TouchableOpacity accessibilityRole="button" onPress={onSave}>
           <Text style={{ fontSize: TYPE.title, color: colors.accent }}>Save</Text>
         </TouchableOpacity>
       </View>
@@ -131,30 +131,30 @@ export default function EditScreen() {
 
           <Divider colors={colors} />
           <Field label="Title" colors={colors}>
-            <TextInput value={title} onChangeText={setTitle} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
+            <TextInput accessibilityLabel="Title" value={title} onChangeText={setTitle} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
           </Field>
           <TwoUp>
             <Field label="Artist" colors={colors}>
-              <TextInput value={artist} onChangeText={setArtist} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
+              <TextInput accessibilityLabel="Artist" value={artist} onChangeText={setArtist} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
             </Field>
             <Field label="Album" colors={colors}>
-              <TextInput value={album} onChangeText={setAlbum} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
+              <TextInput accessibilityLabel="Album" value={album} onChangeText={setAlbum} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
             </Field>
           </TwoUp>
           <TwoUp>
             <Field label="Genre" colors={colors}>
-              <TextInput value={genre} onChangeText={setGenre} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
+              <TextInput accessibilityLabel="Genre" value={genre} onChangeText={setGenre} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
             </Field>
             <Field label="Mood" colors={colors}>
-              <TextInput value={mood} onChangeText={setMood} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
+              <TextInput accessibilityLabel="Mood" value={mood} onChangeText={setMood} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
             </Field>
           </TwoUp>
           <TwoUp>
             <Field label="Language" colors={colors}>
-              <TextInput value={language} onChangeText={setLanguage} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
+              <TextInput accessibilityLabel="Language" value={language} onChangeText={setLanguage} style={inputStyle(colors, radius)} placeholderTextColor={colors.neutral500} />
             </Field>
             <Field label="Year" colors={colors}>
-              <TextInput
+              <TextInput accessibilityLabel="Year"
                 value={year}
                 onChangeText={setYear}
                 style={inputStyle(colors, radius)}
@@ -165,7 +165,7 @@ export default function EditScreen() {
           </TwoUp>
           <TwoUp>
             <Field label="Key" colors={colors}>
-              <TextInput
+              <TextInput accessibilityLabel="Key"
                 value={key}
                 onChangeText={setKey}
                 placeholder="e.g. G, Am"
@@ -174,7 +174,7 @@ export default function EditScreen() {
               />
             </Field>
             <Field label="Tempo (BPM)" colors={colors}>
-              <TextInput
+              <TextInput accessibilityLabel="Tempo"
                 value={tempo}
                 onChangeText={(t: string) => setTempo(t.replace(/[^0-9]/g, ''))}
                 keyboardType="number-pad"
@@ -186,7 +186,7 @@ export default function EditScreen() {
             </Field>
           </TwoUp>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => setFavoriteLocal((v) => !v)}
             style={{
               alignSelf: 'flex-start',

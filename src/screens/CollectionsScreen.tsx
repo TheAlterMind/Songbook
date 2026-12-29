@@ -60,7 +60,7 @@ export default function CollectionsScreen() {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={{ padding: 20, paddingBottom: tabSpace + 12, gap: 8 }}
         renderItem={({ item }) => (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => navigation.navigate('CollectionDetail', { collectionId: item.id })}
             onLongPress={() => onLongPress(item)}
             style={{
@@ -83,7 +83,7 @@ export default function CollectionsScreen() {
         )}
         ListFooterComponent={
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <TextInput
+            <TextInput accessibilityLabel="New collection name"
               value={name}
               onChangeText={setName}
               onSubmitEditing={onAdd}
@@ -99,7 +99,7 @@ export default function CollectionsScreen() {
                 color: colors.text,
               }}
             />
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={onAdd}
               style={{
                 borderWidth: 1,

@@ -45,7 +45,7 @@ export default function ChordInput({ value, onChangeText, placeholder, minHeight
 
   if (Platform.OS !== 'web') {
     return (
-      <TextInput
+      <TextInput accessibilityLabel="Lyrics"
         onChangeText={onChangeText}
         multiline
         placeholder={placeholder}
@@ -69,7 +69,7 @@ export default function ChordInput({ value, onChangeText, placeholder, minHeight
         {parts}
         {'​'}
       </Text>
-      <TextInput
+      <TextInput accessibilityLabel="Lyrics"
         value={value}
         onChangeText={onChangeText}
         multiline

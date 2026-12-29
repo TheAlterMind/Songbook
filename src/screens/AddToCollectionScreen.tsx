@@ -44,7 +44,7 @@ export default function AddToCollectionScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={{ paddingTop: LAYOUT.top, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' }}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()}>
           <Text style={{ color: colors.accent, fontSize: TYPE.body, fontWeight: '600' }}>Done</Text>
         </TouchableOpacity>
         <Text style={{ flex: 1, textAlign: 'center', color: colors.text, fontSize: TYPE.body, fontWeight: '500' }}>
@@ -60,7 +60,7 @@ export default function AddToCollectionScreen() {
         ListHeaderComponent={
           // A new collection is created with this song already in it.
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-            <TextInput
+            <TextInput accessibilityLabel="New collection name"
               value={name}
               onChangeText={setName}
               onSubmitEditing={onCreate}
@@ -76,7 +76,7 @@ export default function AddToCollectionScreen() {
                 color: colors.text,
               }}
             />
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={onCreate}
               style={{
                 borderWidth: 1,
@@ -94,7 +94,7 @@ export default function AddToCollectionScreen() {
         renderItem={({ item }) => {
           const checked = memberIds.has(item.id as number);
           return (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => toggle(item.id as number)}
               style={{
                 backgroundColor: colors.surface,

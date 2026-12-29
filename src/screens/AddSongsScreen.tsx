@@ -57,7 +57,7 @@ export default function AddSongsScreen() {
           <Text style={{ color: colors.accent, fontSize: TYPE.body, fontWeight: '600' }}>Done</Text>
         </TouchableOpacity>
       </View>
-      <TextInput
+      <TextInput accessibilityLabel="Search your songs"
         value={query}
         onChangeText={setQuery}
         placeholder="Search your songs"

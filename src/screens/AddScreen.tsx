@@ -111,11 +111,11 @@ export default function AddScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onCancel}>
+        <TouchableOpacity accessibilityRole="button" onPress={onCancel}>
           <Text style={{ fontSize: TYPE.title, color: colors.accent }}>Cancel</Text>
         </TouchableOpacity>
         <Text style={{ flex: 1, textAlign: 'center', fontSize: TYPE.title, color: colors.text, fontWeight: '500' }}>Add song</Text>
-        <TouchableOpacity onPress={onSave}>
+        <TouchableOpacity accessibilityRole="button" onPress={onSave}>
           <Text style={{ fontSize: TYPE.title, color: colors.accent }}>Save</Text>
         </TouchableOpacity>
       </View>
@@ -136,7 +136,7 @@ export default function AddScreen() {
                 {importedFrom ? `From ${importedFrom}` : 'This looks like a chord sheet.'}
               </Text>
               {canSplit && (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={() => loadLines(parseChordSheet(pasteText))}
                   style={{ backgroundColor: colors.well, borderRadius: radius.md, paddingVertical: 6, paddingHorizontal: 12 }}
                 >
@@ -148,7 +148,7 @@ export default function AddScreen() {
         })()}
         <Divider colors={colors} />
         <Field label="Title" colors={colors}>
-          <TextInput
+          <TextInput accessibilityLabel="Title"
             value={title}
             onChangeText={setTitle}
             placeholderTextColor={colors.neutral500}
@@ -157,26 +157,26 @@ export default function AddScreen() {
         </Field>
         <TwoUp>
           <Field label="Artist" colors={colors}>
-            <TextInput value={artist} onChangeText={setArtist} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
+            <TextInput accessibilityLabel="Artist" value={artist} onChangeText={setArtist} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
           </Field>
           <Field label="Album" colors={colors}>
-            <TextInput value={album} onChangeText={setAlbum} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
+            <TextInput accessibilityLabel="Album" value={album} onChangeText={setAlbum} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
           </Field>
         </TwoUp>
         <TwoUp>
           <Field label="Genre" colors={colors}>
-            <TextInput value={genre} onChangeText={setGenre} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
+            <TextInput accessibilityLabel="Genre" value={genre} onChangeText={setGenre} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
           </Field>
           <Field label="Mood" colors={colors}>
-            <TextInput value={mood} onChangeText={setMood} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
+            <TextInput accessibilityLabel="Mood" value={mood} onChangeText={setMood} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
           </Field>
         </TwoUp>
         <TwoUp>
           <Field label="Language" colors={colors}>
-            <TextInput value={language} onChangeText={setLanguage} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
+            <TextInput accessibilityLabel="Language" value={language} onChangeText={setLanguage} placeholderTextColor={colors.neutral500} style={inputStyle(colors, radius)} />
           </Field>
           <Field label="Year" colors={colors}>
-            <TextInput
+            <TextInput accessibilityLabel="Year"
               value={year}
               onChangeText={setYear}
               keyboardType="number-pad"
@@ -187,7 +187,7 @@ export default function AddScreen() {
         </TwoUp>
         <TwoUp>
           <Field label="Key" colors={colors}>
-            <TextInput
+            <TextInput accessibilityLabel="Key"
               value={key}
               onChangeText={setKey}
               placeholder="e.g. G, Am"
@@ -196,7 +196,7 @@ export default function AddScreen() {
             />
           </Field>
           <Field label="Tempo (BPM)" colors={colors}>
-            <TextInput
+            <TextInput accessibilityLabel="Tempo"
               value={tempo}
               onChangeText={(t: string) => setTempo(t.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"

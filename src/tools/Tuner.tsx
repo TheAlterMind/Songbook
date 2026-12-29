@@ -128,7 +128,7 @@ export default function Tuner({ active }: { active: boolean }) {
   return (
     <View style={{ gap: 22 }}>
       <View style={{ flexDirection: 'row' }}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => setPickerOpen((o) => !o)}
           accessibilityLabel={`Tuning: ${tuning.label}. Choose another`}
           style={{
@@ -158,7 +158,7 @@ export default function Tuner({ active }: { active: boolean }) {
               {t.group !== TUNINGS[i - 1]?.group && (
                 <Text accessibilityRole="header" style={{ fontSize: TYPE.small, color: colors.neutral500, paddingHorizontal: 16, paddingTop: i ? 14 : 6, paddingBottom: 2 }}>{t.group}</Text>
               )}
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => chooseTuning(t.id)}
                 style={{ height: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
               >
@@ -249,7 +249,7 @@ export default function Tuner({ active }: { active: boolean }) {
       )}
 
       {(mic.status === 'denied' || mic.status === 'error' || mic.status === 'unavailable') && (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={mic.start}
           style={{ height: 56, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
         >

@@ -135,7 +135,7 @@ A near-black page tinted with violet, flat grey surfaces a step above it, and a 
 - **Page White** (#EAE9EF): primary text.
 - **Quiet Grey** (#9A989E): secondary text, inactive icons, metadata.
 
-A light theme exists for daytime: page #F4F6F7, surfaces #FFFFFF, wells #E8EEF0, text #111A1F, secondary text #5F6E79, dividers #DEE6E9, accent tint #E9E3FB. Dark is the default and the design reference; the light palette follows the same roles.
+A light theme exists for daytime: page #F4F6F7, surfaces #FFFFFF, wells #E8EEF0, text #111A1F, secondary text #53616B, dividers #DEE6E9, accent tint 24% of the chosen accent in white. The accents are darkened in their own hue until they reach 4.5:1 on every light surface, and text on them is white. Dark is the default and the design reference; the light palette follows the same roles.
 
 ### Named Rules
 **The One Voice Rule.** The accent marks what can be pressed or what is current. If a screen has more than a handful of accent elements, something that should be grey has been coloured.

@@ -114,7 +114,7 @@ const SwipeRow = forwardRef<
     <View style={{ borderRadius: radius, overflow: 'hidden' }}>
       {leftAction && (
         <Animated.View {...hiddenUnless(shown === 'left')} style={[styles.left, { width: leftWidth, opacity: leftOpacity }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             focusable={shown === 'left'}
             onPress={() => {
               close();
@@ -131,7 +131,7 @@ const SwipeRow = forwardRef<
       {rightActions.length > 0 && (
         <Animated.View {...hiddenUnless(shown === 'right')} style={[styles.actions, { width: rightWidth, opacity: actionsOpacity }]}>
           {rightActions.map((a) => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={a.label}
               focusable={shown === 'right'}
               onPress={() => {

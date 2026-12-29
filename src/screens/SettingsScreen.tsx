@@ -3,7 +3,7 @@ import { Platform, View, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/Typography';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme, ACCENT_OPTIONS } from '../theme/ThemeContext';
-import { TYPE, ICON, LAYOUT } from '../theme/tokens';
+import { accentOnLight, TYPE, ICON, LAYOUT } from '../theme/tokens';
 import { MetronomeIcon, TunerIcon } from '../components/Icons';
 import { useTabBarSpace } from '../components/TabBar';
 import { CAN_SCALE, SCALE_CHOICES } from '../theme/scale';
@@ -120,7 +120,7 @@ export default function SettingsScreen() {
       title="Settings"
       right={
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => navigation.navigate('Tools', { tool: 'metronome' })}
             accessibilityLabel="Metronome"
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -128,7 +128,7 @@ export default function SettingsScreen() {
           >
             <MetronomeIcon color={colors.accent} size={ICON.button} />
           </TouchableOpacity>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => navigation.navigate('Tools', { tool: 'tuner' })}
             accessibilityLabel="Tuner"
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -157,12 +157,12 @@ export default function SettingsScreen() {
         <ListItem title="Font" extra={fontLabel} onPress={() => setSheet('font')} />
         <ListItem
           title="Show chords by default"
-          extra={<Switch value={settings.defaultChordsOn} onChange={(v) => updateSettings({ defaultChordsOn: v })} />}
+          extra={<Switch label="Show chords by default" value={settings.defaultChordsOn} onChange={(v) => updateSettings({ defaultChordsOn: v })} />}
         />
         <ListItem
           title="Keep the screen awake"
           description="While a song is open."
-          extra={<Switch value={settings.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} />}
+          extra={<Switch label="Keep the screen awake" value={settings.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} />}
         />
       </ListSection>
 
@@ -238,7 +238,7 @@ export default function SettingsScreen() {
       <OptionSheet
         visible={sheet === 'accent'}
         title="Accent color"
-        options={ACCENT_OPTIONS.map((o) => ({ label: o.label, value: o.value, swatch: o.value }))}
+        options={ACCENT_OPTIONS.map((o) => ({ label: o.label, value: o.value, swatch: settings.lightMode ? accentOnLight(o.value) : o.value }))}
         value={settings.accentColor}
         onPick={(v) => updateSettings({ accentColor: v })}
         onClose={() => setSheet(null)}
@@ -260,7 +260,7 @@ export default function SettingsScreen() {
 function StepBtn({ label, onPress }: { label: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.divider, alignItems: 'center', justifyContent: 'center' }}
     >

@@ -79,7 +79,7 @@ export default function BrowserScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={[styles.head, { marginTop: LAYOUT.top }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityLabel="Back" style={styles.iconBtn}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()} accessibilityLabel="Back" style={styles.iconBtn}>
           <BackChevronIcon color={colors.text} size={ICON.button} />
         </TouchableOpacity>
         <Text numberOfLines={1} style={{ flex: 1, fontSize: TYPE.label, color: colors.neutral500 }}>
@@ -94,7 +94,7 @@ export default function BrowserScreen() {
         onNavigationStateChange={(s) => setPageTitle(s.title || '')}
         style={{ backgroundColor: colors.bg }}
       />
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         onPress={importPage}
         disabled={busy}
         style={[styles.import, { backgroundColor: colors.accent, borderRadius: radius.lg }]}

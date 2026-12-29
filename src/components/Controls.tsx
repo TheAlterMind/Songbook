@@ -2,7 +2,7 @@
 // (List mode="card", Switch, Picker/ActionSheet, Button "tonal"); the sizes here are the ones
 // it ends up with: 17px rows, 15px headers and values, 13px descriptions, 16px corners.
 import React from 'react';
-import { Modal, Pressable, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Platform, Modal, Pressable, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Text } from './Typography';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE } from '../theme/tokens';
@@ -78,7 +78,7 @@ export function ListItem({ title, description, extra, onPress, arrow, children, 
   );
   const style: ViewStyle = { paddingLeft: 12 };
   return onPress ? (
-    <TouchableOpacity onPress={onPress} style={style} activeOpacity={0.6}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} style={style} activeOpacity={0.6}>
       {body}
     </TouchableOpacity>
   ) : (
@@ -86,14 +86,24 @@ export function ListItem({ title, description, extra, onPress, arrow, children, 
   );
 }
 
-/** adm Switch: 51 x 31 with a 2px outline; off is filled with the outline grey in dark mode, as in Sitness. */
-export function Switch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+/** `label` is what a screen reader calls it. adm Switch: 51 x 31 with a 2px outline; off is filled with the outline grey in dark mode, as in Sitness. */
+export function Switch({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   const { colors, settings } = useTheme();
   const off = settings.lightMode ? colors.surface : colors.divider;
+  // On the web Enter works by itself, but a switch is expected to answer to the space bar.
+  const keys = Platform.OS === 'web' && {
+    onKeyDown: (e: any) => {
+      if (e.key !== ' ') return;
+      e.preventDefault();
+      onChange(!value);
+    },
+  };
   return (
     <Pressable
+      {...keys}
       accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      aria-checked={value}
       onPress={() => onChange(!value)}
       style={{
         width: 51,
@@ -158,7 +168,7 @@ export function OptionSheet<T>({
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 12, paddingHorizontal: 8, paddingBottom: 4 }}>
-            <TouchableOpacity onPress={onClose} style={{ paddingVertical: 8, paddingHorizontal: 12 }}>
+            <TouchableOpacity accessibilityRole="button" onPress={onClose} style={{ paddingVertical: 8, paddingHorizontal: 12 }}>
               <Text style={{ fontSize: 16, color: colors.neutral500 }}>Cancel</Text>
             </TouchableOpacity>
             <Text style={{ flex: 1, textAlign: 'center', fontSize: 16, color: colors.text }}>{title}</Text>
@@ -167,7 +177,7 @@ export function OptionSheet<T>({
           {options.map((o) => {
             const on = o.value === value;
             return (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 key={String(o.value)}
                 onPress={() => {
                   onPick(o.value);
@@ -190,7 +200,7 @@ export function OptionSheet<T>({
 export function TonalButton({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
   const { colors, radius } = useTheme();
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       style={{ backgroundColor: colors.well, borderRadius: radius.md, paddingVertical: 11, alignItems: 'center' }}
     >

@@ -104,7 +104,7 @@ export default function DetailScreen() {
     return () => sub.remove();
   }, [menuOpen, full, chord]);
 
-  // Double tap on the lyrics moves by a page: the top third goes back, the rest goes forward.
+  // Double tap on the lyrics moves by two thirds of the screen: the upper half goes back, the lower half goes forward.
   const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(0);
   const viewH = useRef(0);
@@ -159,7 +159,7 @@ export default function DetailScreen() {
     const pageY = e.nativeEvent.pageY;
     const scrollTo = (back: boolean) => {
       handUntil.current = Date.now() + 4000;
-      const page = Math.max(100, viewH.current - 48); // a little overlap so no line is lost
+      const page = Math.max(100, (viewH.current * 2) / 3); // a third of what was on screen stays, so the place is easy to find
       scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + (back ? -page : page)), animated: true });
     };
     if (!areaRef.current) return scrollTo(false);
@@ -284,7 +284,7 @@ export default function DetailScreen() {
       <StatusBar hidden={full} />
       {!full && (
       <View style={styles.header}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => navigation.goBack()}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           accessibilityLabel="Back"
@@ -292,7 +292,7 @@ export default function DetailScreen() {
         >
           <BackChevronIcon color={colors.text} size={ICON.button} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()} style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
           <Text style={{ fontSize: TYPE.title, fontWeight: '500', color: colors.text }} numberOfLines={1}>
             {song.title}
           </Text>
@@ -311,13 +311,13 @@ export default function DetailScreen() {
             <MicIcon color={listenOn ? colors.accent100 : colors.accent} size={ICON.button} />
           </TouchableOpacity>
         )}
-        <TouchableOpacity onPress={() => {
+        <TouchableOpacity accessibilityRole="button" onPress={() => {
             setChord(null);
             setFull(true);
           }} accessibilityLabel="Full screen" style={styles.iconBtn}>
           <FullscreenIcon color={colors.accent} size={ICON.button} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => {
+        <TouchableOpacity accessibilityRole="button" onPress={() => {
             setChord(null);
             setShareMenu(false);
             setMenuOpen((o) => !o);
@@ -354,7 +354,7 @@ export default function DetailScreen() {
         {/* Hidden, not removed, in full screen, so a click that is running carries on. */}
         <View {...closesChord} style={[styles.toolbar, full && { display: 'none' }]}>
           <View style={[styles.sizeGroup, { borderColor: colors.divider }]}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => changeFontSize(-2)}
               accessibilityLabel="Smaller text"
               style={sizeBtn}
@@ -362,7 +362,7 @@ export default function DetailScreen() {
               <Text style={{ color: colors.accent, fontSize: TYPE.small, fontWeight: '600' }}>A</Text>
             </TouchableOpacity>
             <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: colors.divider }} />
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => changeFontSize(2)}
               accessibilityLabel="Larger text"
               style={sizeBtn}
@@ -374,7 +374,7 @@ export default function DetailScreen() {
           {hasChords && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={{ fontSize: TYPE.label, color: colors.text }}>Chords</Text>
-              <Switch value={chordsOn} onChange={changeChords} />
+              <Switch label="Chords" value={chordsOn} onChange={changeChords} />
             </View>
           )}
         </View>
@@ -408,6 +408,8 @@ export default function DetailScreen() {
         )}
 
         <Pressable
+          // Not one big button: a screen reader reads the lines one by one.
+          accessible={false}
           onPress={onLyricsTap}
           onLayout={(e) => {
             lyricsTop.current = e.nativeEvent.layout.y;
@@ -449,19 +451,19 @@ export default function DetailScreen() {
       </View>
 
       {pagingHint && !listenOn && !chord && (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={dismissPagingHint}
           activeOpacity={0.9}
           style={[styles.pagingHint, { backgroundColor: colors.surface, borderColor: colors.divider, bottom: Math.max(insets.bottom, 12) + 12 + (hasQueue ? 62 : 0) }]}
         >
           <Text style={{ fontSize: TYPE.small, lineHeight: TYPE.small * 1.5, color: colors.text, textAlign: 'center' }}>
-            Double-tap the lower half to scroll a page down, the upper half to go back up.
+            Double-tap the lower half to scroll down, the upper half to go back up.
           </Text>
         </TouchableOpacity>
       )}
 
       {full && (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => setFull(false)}
           accessibilityLabel="Leave full screen"
           style={[styles.exitFull, { backgroundColor: colors.surface, top: LAYOUT.top }]}
@@ -521,7 +523,7 @@ export default function DetailScreen() {
             backgroundColor: colors.bg,
           }}
         >
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => go(-1)}
             disabled={place === 0}
             style={[styles.queueBtn, { borderColor: colors.divider, opacity: place === 0 ? 0.3 : 1 }]}
@@ -536,7 +538,7 @@ export default function DetailScreen() {
               {place + 1} / {queue!.length}
             </Text>
           </View>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => go(1)}
             disabled={place === queue!.length - 1}
             style={[styles.queueBtn, { borderColor: colors.divider, opacity: place === queue!.length - 1 ? 0.3 : 1 }]}
@@ -548,10 +550,10 @@ export default function DetailScreen() {
 
       {menuOpen && (
         <>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View style={[styles.menu, { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md }]}>
             {items.map((it) => (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 key={it.label}
                 onPress={() => {
                   if (!it.stay) setMenuOpen(false);

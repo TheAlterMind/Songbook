@@ -136,7 +136,7 @@ export default function CollectionDetailScreen() {
   };
 
   const textButton = (label: string, onPress: () => void) => (
-    <TouchableOpacity onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={{ paddingHorizontal: 8, paddingVertical: 6 }}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={{ paddingHorizontal: 8, paddingVertical: 6 }}>
       <Text style={{ fontSize: TYPE.body, color: colors.accent }}>{label}</Text>
     </TouchableOpacity>
   );
@@ -144,7 +144,7 @@ export default function CollectionDetailScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={{ paddingTop: LAYOUT.top, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center' }}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => navigation.goBack()}
           accessibilityLabel="Back"
           style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
@@ -231,7 +231,7 @@ export default function CollectionDetailScreen() {
             </View>
             {editing && (
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   accessibilityLabel={`Move ${item.title} up`}
                   disabled={index === 0}
                   onPress={() => move(index, -1)}
@@ -241,7 +241,7 @@ export default function CollectionDetailScreen() {
                     <BackChevronIcon color={colors.accent} size={ICON.button - 4} />
                   </View>
                 </TouchableOpacity>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   accessibilityLabel={`Move ${item.title} down`}
                   disabled={index === songs.length - 1}
                   onPress={() => move(index, 1)}
@@ -268,7 +268,7 @@ export default function CollectionDetailScreen() {
       />
       {menuOpen && (
         <>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View style={[styles.menu, { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md }]}>
             {menu.map((it) => (
               <TouchableOpacity

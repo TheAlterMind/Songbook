@@ -95,7 +95,13 @@ export default function LibraryScreen() {
     for (const s of sorted) if (s.openedAt && (!best || (s.openedAt as number) > (best.openedAt as number))) best = s;
     return best;
   }, [sorted, query]);
-  const listData = useMemo(() => (lastPlayed ? sorted.filter((s) => s.id !== lastPlayed.id) : sorted), [sorted, lastPlayed]);
+  // It keeps its place in the list too, where people look for it. Only with the last opened first is it left out:
+  // there it would be the first row, right under its own card.
+  const openedFirst = settings.sortBy === 'openedAt' && settings.sortDir === 'desc';
+  const listData = useMemo(
+    () => (lastPlayed && openedFirst ? sorted.filter((s) => s.id !== lastPlayed.id) : sorted),
+    [sorted, lastPlayed, openedFirst]
+  );
 
   const toggleSortDir = () => updateSettings({ sortDir: settings.sortDir === 'asc' ? 'desc' : 'asc' });
   // The card size button cycles: name only, then name and artist, then every detail.
@@ -153,7 +159,7 @@ export default function LibraryScreen() {
           <>
             <View style={[styles.search, { borderColor: colors.divider, borderRadius: radius.md }]}>
               <SearchIcon color={colors.neutral500} size={ICON.small} strokeWidth={2} />
-              <TextInput
+              <TextInput accessibilityLabel="Search"
                 autoFocus
                 value={query}
                 onChangeText={setQuery}
@@ -164,7 +170,7 @@ export default function LibraryScreen() {
                 style={[styles.searchInput, { color: colors.text, fontSize: TYPE.body }]}
               />
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => {
                 setQuery('');
                 setSearchOpen(false);
@@ -178,10 +184,10 @@ export default function LibraryScreen() {
           <>
             <Text numberOfLines={1} style={[styles.h1, { color: colors.text, flexShrink: 1 }]}>Songbook</Text>
             <View style={styles.tools} onLayout={(ev) => setGroupX(ev.nativeEvent.layout.x)}>
-              <TouchableOpacity onPress={() => setSearchOpen(true)} accessibilityLabel="Search" style={styles.iconBtn}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setSearchOpen(true)} accessibilityLabel="Search" style={styles.iconBtn}>
                 <SearchIcon color={colors.accent} size={ICON.button} strokeWidth={2} />
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => setSortMenuOpen((o) => !o)}
                 accessibilityLabel={`Sort by ${sortLabel}`}
                 onLayout={(ev) => setLabelBox({ x: ev.nativeEvent.layout.x, w: ev.nativeEvent.layout.width })}
@@ -191,7 +197,7 @@ export default function LibraryScreen() {
                 <Text numberOfLines={1} style={{ fontSize: TYPE.title, fontWeight: '400', color: colors.accent }}>{sortLabel}</Text>
                 {settings.sortDir === 'asc' ? <SortDownIcon color={colors.accent} size={20} /> : <SortUpIcon color={colors.accent} size={20} />}
               </TouchableOpacity>
-              <TouchableOpacity onPress={toggleViewMode} accessibilityLabel="Change card size" style={styles.iconBtn}>
+              <TouchableOpacity accessibilityRole="button" onPress={toggleViewMode} accessibilityLabel="Change card size" style={styles.iconBtn}>
                 {settings.viewMode === 'name' ? (
                   <CompactViewIcon color={colors.accent} size={ICON.button} />
                 ) : settings.viewMode === 'artist' ? (
@@ -214,7 +220,7 @@ export default function LibraryScreen() {
           {lastPlayed && (
             <View>
               <Text style={{ fontSize: TYPE.small, color: colors.neutral500, marginBottom: 8 }}>Last played</Text>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => navigation.navigate('Detail', { songId: lastPlayed.id })}
                 accessibilityLabel={`Last played: ${lastPlayed.title}`}
                 style={{
@@ -251,7 +257,7 @@ export default function LibraryScreen() {
               <Text style={{ fontSize: TYPE.small, lineHeight: TYPE.small * 1.5, color: colors.text }}>
                 Swipe a song right to add it to a collection, or left to delete it. Press and hold shows the delete button too.
               </Text>
-              <TouchableOpacity onPress={dismissSwipeHint} style={{ alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 8 }}>
+              <TouchableOpacity accessibilityRole="button" onPress={dismissSwipeHint} style={{ alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 8 }}>
                 <Text style={{ fontSize: TYPE.label, color: colors.accent, fontWeight: '600' }}>Got it</Text>
               </TouchableOpacity>
             </View>
@@ -266,7 +272,7 @@ export default function LibraryScreen() {
                 Your songs are safe; this screen just could not read them. Try again, and if it keeps happening, restart the app.
               </Text>
               <Text style={{ fontSize: TYPE.tiny, color: colors.neutral500 }}>Details: {loadError}</Text>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={load}
                 style={{ backgroundColor: colors.well, borderRadius: radius.md, paddingVertical: 10, alignItems: 'center' }}
               >
@@ -281,13 +287,13 @@ export default function LibraryScreen() {
             ) : (
               <View style={{ backgroundColor: colors.surface, borderRadius: radius.md, padding: 20, gap: 14, marginTop: 24 }}>
                 <Text style={{ fontSize: TYPE.title, fontWeight: '500', color: colors.text }}>Your songbook is empty</Text>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={() => navigation.navigate('WebSearch', { query: '' })}
                   style={{ backgroundColor: colors.accent, borderRadius: radius.md, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
                 >
                   <Text style={{ fontSize: TYPE.body, color: colors.accent100 }}>Find lyrics</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={() => navigation.navigate('Add')}
                   style={{ backgroundColor: colors.well, borderRadius: radius.md, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
                 >
@@ -338,7 +344,7 @@ export default function LibraryScreen() {
               )}
             </View>
             {showArtist ? (
-              <TouchableOpacity onPress={() => toggleFav(item)} style={{ padding: 6 }}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => toggleFav(item)} accessibilityLabel={item.favorite ? `Remove ${item.title} from favorites` : `Add ${item.title} to favorites`} style={{ padding: 6 }}>
                 <StarIcon color={item.favorite ? colors.accent : colors.neutral500} filled={!!item.favorite} size={ICON.inline} />
               </TouchableOpacity>
             ) : (
@@ -351,7 +357,7 @@ export default function LibraryScreen() {
 
       {sortMenuOpen && !searchOpen && (
         <>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSortMenuOpen(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setSortMenuOpen(false)} />
           {/* Drops from the sort label: top edge on the row's bottom, right edge on the label's. */}
           <View
             style={[
@@ -368,7 +374,7 @@ export default function LibraryScreen() {
             {SORT_OPTIONS.map((o) => {
               const on = o.value === settings.sortBy;
               return (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={o.value}
                   onPress={() => {
                     // Tapping the current field flips the direction; another field switches to it.

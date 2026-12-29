@@ -184,7 +184,7 @@ export default function Metronome() {
   );
 
   const startButton = (width: number) => (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={toggle}
       style={{ width, height: 56, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}
     >

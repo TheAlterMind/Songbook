@@ -55,7 +55,7 @@ export default function CoverPickerScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()}>
           <Text style={{ fontSize: TYPE.title, color: colors.accent }}>Cancel</Text>
         </TouchableOpacity>
         <Text style={{ flex: 1, textAlign: 'center', fontSize: TYPE.title, color: colors.text, fontWeight: '500' }}>Cover</Text>
@@ -63,7 +63,7 @@ export default function CoverPickerScreen() {
       </View>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TextInput
+          <TextInput accessibilityLabel="Search for a cover"
             value={query}
             onChangeText={setQuery}
             placeholder="Artist and album"
@@ -83,7 +83,7 @@ export default function CoverPickerScreen() {
               fontSize: TYPE.body,
             }}
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => search(query)}
             style={{ borderWidth: 1, borderColor: colors.accent, borderRadius: radius.md, paddingHorizontal: 16, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
           >
@@ -97,7 +97,7 @@ export default function CoverPickerScreen() {
         )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
           {(choices || []).map((c) => (
-            <TouchableOpacity key={c.url} onPress={() => choose(c.url)} style={{ width: tile }}>
+            <TouchableOpacity accessibilityRole="button" key={c.url} onPress={() => choose(c.url)} style={{ width: tile }}>
               <Cover uri={c.url} size={tile} title={song?.title || ''} />
               <Text numberOfLines={2} style={{ fontSize: TYPE.tiny, color: colors.neutral500, marginTop: 4 }}>
                 {c.label}
@@ -107,10 +107,10 @@ export default function CoverPickerScreen() {
         </View>
 
         <View style={{ gap: 10, marginTop: 10 }}>
-          <TouchableOpacity onPress={() => choose(null)} style={wide}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => choose(null)} style={wide}>
             <Text style={{ fontSize: TYPE.body, color: colors.text }}>Find it automatically again</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => choose('')} style={wide}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => choose('')} style={wide}>
             <Text style={{ fontSize: TYPE.body, color: colors.text }}>No cover</Text>
           </TouchableOpacity>
         </View>

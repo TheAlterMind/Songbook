@@ -61,17 +61,17 @@ export default function WebSearchScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ marginTop: LAYOUT.top, height: LAYOUT.headerHeight, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => navigation.goBack()}
           accessibilityLabel="Back"
           style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
         >
           <BackChevronIcon color={colors.text} size={ICON.button} />
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()} style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
           <Text numberOfLines={1} style={{ fontSize: TYPE.title, fontWeight: '500', color: colors.text }}>Find lyrics</Text>
         </TouchableOpacity>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           // A new, empty form each time, even if an earlier Add screen is still in the history.
           onPress={() => navigation.push('Add')}
           hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
@@ -92,7 +92,7 @@ export default function WebSearchScreen() {
           }}
         >
           <SearchIcon color={colors.neutral500} size={ICON.inline} />
-          <TextInput
+          <TextInput accessibilityLabel="Search for lyrics"
             value={q}
             onChangeText={setQ}
             onSubmitEditing={search}
