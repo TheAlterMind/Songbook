@@ -3,8 +3,7 @@ import { Platform, View, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/Typography';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTheme, ACCENT_OPTIONS } from '../theme/ThemeContext';
-import { accentOnLight, TYPE, ICON, LAYOUT } from '../theme/tokens';
-import { MetronomeIcon, TunerIcon } from '../components/Icons';
+import { accentOnLight, TYPE } from '../theme/tokens';
 import { useTabBarSpace } from '../components/TabBar';
 import { CAN_SCALE, SCALE_CHOICES } from '../theme/scale';
 import { ListItem, ListSection, OptionSheet, Switch, TonalButton } from '../components/Controls';
@@ -116,29 +115,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-    <ScreenHeader
-      title="Settings"
-      right={
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity accessibilityRole="button"
-            onPress={() => navigation.navigate('Tools', { tool: 'metronome' })}
-            accessibilityLabel="Metronome"
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <MetronomeIcon color={colors.accent} size={ICON.button} />
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button"
-            onPress={() => navigation.navigate('Tools', { tool: 'tuner' })}
-            accessibilityLabel="Tuner"
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            style={{ width: LAYOUT.iconButton, height: LAYOUT.iconButton, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <TunerIcon color={colors.accent} size={ICON.button} />
-          </TouchableOpacity>
-        </View>
-      }
-    />
+    <ScreenHeader title="Settings" />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: tabSpace + 12, gap: 12 }}>
 
       <ListSection header="Reading">

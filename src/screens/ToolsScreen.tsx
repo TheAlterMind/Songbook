@@ -12,9 +12,9 @@ import Tuner from '../tools/Tuner';
 type Tool = 'metronome' | 'tuner';
 
 /**
- * Tools for practice: a metronome and a tuner. Settings picks which one to show, and the back arrow returns there.
- * The screen has no button in the bottom menu, but it stays loaded once opened, so the metronome keeps ticking while
- * you move to another screen to read lyrics; the tuner lets go of the microphone as soon as you leave it.
+ * Tools for practice: a metronome and a tuner. The three dots in the bottom menu pick which one to show, and the
+ * back arrow returns to the screen it was opened from. The metronome keeps ticking while
+ * you move to another screen to read lyrics (see MetronomeContext); the tuner lets go of the microphone as soon as you leave it.
  * The metronome fills the space between the top row and the bottom menu; the tuner scrolls if a screen is too short.
  */
 export default function ToolsScreen() {
@@ -25,7 +25,7 @@ export default function ToolsScreen() {
   const [tool, setTool] = useState<Tool>('metronome');
   const focused = useIsFocused();
 
-  // Settings opens this screen with the tool to show.
+  // The bottom menu opens this screen with the tool to show.
   useEffect(() => {
     if (route.params?.tool === 'metronome' || route.params?.tool === 'tuner') setTool(route.params.tool);
   }, [route.params?.tool]);
@@ -34,9 +34,9 @@ export default function ToolsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ marginTop: LAYOUT.top + 8, paddingHorizontal: 18, marginBottom: tool === 'metronome' ? 24 : 72 }}>
         <TouchableOpacity
-          onPress={() => navigation.navigate('Settings')}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Library'))}
           accessibilityRole="button"
-          accessibilityLabel="Back to Settings"
+          accessibilityLabel="Back"
           style={{ flexDirection: 'row', alignItems: 'center', height: 48, gap: 6, alignSelf: 'flex-start' }}
         >
           <BackChevronIcon color={colors.accent} size={22} />

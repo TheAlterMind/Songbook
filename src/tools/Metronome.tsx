@@ -3,15 +3,8 @@ import { View, TouchableOpacity, Animated, Platform } from 'react-native';
 import { Text } from '../components/Typography';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPE } from '../theme/tokens';
-import { getMetronome, saveMetronome } from '../utils/tempo';
-import { useClickEngine } from './useClickEngine';
+import { clampBpm, MAX_BEATS, MAX_BPM, MIN_BEATS, MIN_BPM, useMetronome } from './MetronomeContext';
 import VerticalSlider from './VerticalSlider';
-
-const MIN_BPM = 40;
-const MAX_BPM = 200;
-// 2/4 up to 13/4, which takes in the odd signatures too: 5/4, 7/4, 9/4, 11/4 and 13/4.
-const MIN_BEATS = 2;
-const MAX_BEATS = 13;
 
 const SIDE = 68; // width of the two slider columns
 const LABEL = 28; // height of the BPM and Beats labels above the sliders
@@ -19,44 +12,16 @@ const GAP = 8; // between a label and its slider
 const MIN_SLIDER = 160;
 const MIN_SPACE = 300; // less height than this and the sliders give way to - and + buttons
 
-const clampBpm = (n: number) => Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(n)));
-
 /**
  * The metronome fills the space it is given: the sliders run from the top of that space to the bottom of it, and
  * the Tap tempo circle sits exactly halfway down, so the screen reads the same on a short phone and a tall one.
  */
 export default function Metronome() {
   const { colors, radius } = useTheme();
-  const [bpm, setBpm] = useState(100);
-  const [beats, setBeats] = useState(4);
-  const [running, setRunning] = useState(false);
-  const [beat, setBeat] = useState(-1); // the beat that last sounded, -1 before the first
+  const { bpm, setBpm, beats, setBeats, running, beat, toggle, available } = useMetronome();
   const [space, setSpace] = useState(0); // height available, measured
   const [holding, setHolding] = useState<null | 'bpm' | 'beats'>(null); // which slider head is being held
   const taps = useRef<number[]>([]);
-
-  const engine = useClickEngine(
-    (n) => setBeat(n),
-    () => {
-      setRunning(false);
-      setBeat(-1);
-    }
-  );
-
-  // Opens as it was left. A change is saved once it settles, not at every step of a drag.
-  const loaded = useRef(false);
-  useEffect(() => {
-    getMetronome().then((m) => {
-      if (m.bpm) setBpm(clampBpm(m.bpm));
-      if (m.beats) setBeats(Math.max(MIN_BEATS, Math.min(MAX_BEATS, m.beats)));
-      loaded.current = true;
-    });
-  }, []);
-  useEffect(() => {
-    if (!loaded.current) return;
-    const timer = setTimeout(() => saveMetronome(bpm, beats), 400);
-    return () => clearTimeout(timer);
-  }, [bpm, beats]);
 
   // A quick swell on each beat, bigger on the 1.
   const pulse = useRef(new Animated.Value(1)).current;
@@ -70,26 +35,6 @@ export default function Metronome() {
     ]).start();
   }, [beat, running, pulse]);
 
-  const toggle = () => {
-    if (running) {
-      engine.stop();
-      setRunning(false);
-      setBeat(-1);
-    } else {
-      engine.start(bpm, beats);
-      setRunning(true);
-    }
-  };
-
-  // A changed tempo or bar length reaches the clicks. On a phone that rebuilds the click track, so wait for the
-  // value to settle instead of rebuilding for every step of a drag.
-  useEffect(() => {
-    if (!running) return;
-    const timer = setTimeout(() => engine.update(bpm, beats), 250);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bpm, beats, running]);
-
   const tapTempo = () => {
     const now = Date.now();
     const list = taps.current;
@@ -102,7 +47,7 @@ export default function Metronome() {
     }
   };
 
-  if (!engine.available) {
+  if (!available) {
     return (
       <Text style={{ fontSize: TYPE.body, color: colors.neutral500, lineHeight: TYPE.body * 1.5 }}>
         The metronome needs a newer build of the app. Install the latest build on this device.

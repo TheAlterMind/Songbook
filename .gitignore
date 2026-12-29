@@ -39,6 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+modules/*/android/build/
 
 # Impeccable: personal hook consent stays on this machine
 .impeccable/config.local.json

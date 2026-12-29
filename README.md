@@ -7,7 +7,7 @@ A personal library of song lyrics (with optional chord lines) to read while play
 - Collect songs by finding lyrics online or pasting them; organise them into collections and favourites
 - Song screen built for playing: adjustable text size, full screen, double-tap to page through lyrics, screen stays awake
 - Library sorts, card sizes, swipe actions and a "Last played" card
-- Tools in Settings: metronome and guitar tuner (with tuning selector)
+- Metronome and tuner (guitar, bass, ukulele and violin), in the three-dot menu at the bottom
 - Google Drive sync through the hidden app-data folder (the app cannot see your other files)
 
 ## Stack

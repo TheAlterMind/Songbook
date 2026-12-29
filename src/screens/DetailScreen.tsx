@@ -19,6 +19,7 @@ import TempoButton from '../components/TempoButton';
 import ChordLine from '../components/ChordLine';
 import ChordPanel from '../components/ChordPanel';
 import ShapeEditor from '../components/ShapeEditor';
+import { SongTabBar } from '../components/TabBar';
 import ValueStepper from '../components/ValueStepper';
 import { hasInlineChords, inlineLine } from '../utils/chords';
 import { chordsIn, chordsOfSong, Shape, usesGermanNames } from '../utils/fingering';
@@ -42,6 +43,7 @@ export default function DetailScreen() {
   };
   const insets = useSafeAreaInsets();
   const { colors, radius, settings } = useTheme();
+  const menuHeight = LAYOUT.tabBar + insets.bottom; // the bottom menu, there except in full screen
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareMenu, setShareMenu] = useState(false); // the menu shows the ways to share
   const { showUndo, showMessage } = useToast();
@@ -478,7 +480,7 @@ export default function DetailScreen() {
         <TouchableOpacity accessibilityRole="button"
           onPress={dismissPagingHint}
           activeOpacity={0.9}
-          style={[styles.pagingHint, { backgroundColor: colors.surface, borderColor: colors.divider, bottom: Math.max(insets.bottom, 12) + 12 + (hasQueue ? 62 : 0) }]}
+          style={[styles.pagingHint, { backgroundColor: colors.surface, borderColor: colors.divider, bottom: (full ? Math.max(insets.bottom, 12) : menuHeight + LAYOUT.tabProtrude) + 12 + (hasQueue ? 62 : 0) }]}
         >
           <Text style={{ fontSize: TYPE.small, lineHeight: TYPE.small * 1.5, color: colors.text, textAlign: 'center' }}>
             Double-tap the lower half to scroll down, the upper half to go back up.
@@ -504,7 +506,8 @@ export default function DetailScreen() {
           own={song.shapes ?? {}}
           onEdit={(name, shape) => setEditing({ chord: name, shape })}
           onClose={() => setChord(null)}
-          bottom={hasQueue ? 10 : Math.max(insets.bottom, 10)}
+          // Clear of the + button, which rises above the bottom menu.
+          bottom={hasQueue ? 10 : full ? Math.max(insets.bottom, 10) : LAYOUT.tabProtrude}
         />
       )}
 
@@ -528,7 +531,8 @@ export default function DetailScreen() {
             gap: 10,
             paddingHorizontal: 20,
             paddingTop: 10,
-            paddingBottom: Math.max(insets.bottom, 10),
+            // The + button rises between Previous and Next, up to just under the count.
+            paddingBottom: full ? Math.max(insets.bottom, 10) : 18,
             borderTopWidth: 1,
             borderTopColor: colors.divider,
             backgroundColor: colors.bg,
@@ -557,6 +561,13 @@ export default function DetailScreen() {
             <Text style={{ color: colors.accent, fontSize: TYPE.body }}>Next</Text>
           </TouchableOpacity>
         </View>
+      )}
+
+      {!full && (
+        <>
+          <View style={{ height: menuHeight }} />
+          <SongTabBar navigation={navigation} songId={songId} onUse={() => setChord(null)} />
+        </>
       )}
 
       {menuOpen && (

@@ -206,7 +206,7 @@ One corner radius: 16px, on cards, list rows, buttons, inputs, sheets, tags and 
 - **Focus:** no custom focus treatment; relies on the platform caret.
 
 ### Navigation
-- A bottom menu of five slots: Library, Collections, the raised add button, the dice and Settings. Icons are 22px, Quiet Grey when inactive and Violet Signal when current. The Tools screens open from Settings and have no tab.
+- A bottom menu of five slots: Library, Collections, the raised add button, the dice and three dots. Icons are 22px, Quiet Grey when inactive and Violet Signal when current. The dots open a small menu above the bar: Tuner, Metronome and Settings, each with its icon and name. The song screen has the same menu, below Previous and Next; full screen hides it.
 - Screen headers are a back chevron, a 22px title and plain accent icon buttons at the right.
 
 ### Signature components
