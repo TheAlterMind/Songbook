@@ -160,7 +160,10 @@ export default function DetailScreen() {
     const scrollTo = (back: boolean) => {
       handUntil.current = Date.now() + 4000;
       const page = Math.max(100, (viewH.current * 2) / 3); // a third of what was on screen stays, so the place is easy to find
-      scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + (back ? -page : page)), animated: true });
+      const y = Math.max(0, Math.min(scrollY.current + (back ? -page : page), Math.max(0, contentH.current - viewH.current)));
+      byHand.current = false;
+      followScreen(y);
+      scrollRef.current?.scrollTo({ y, animated: true });
     };
     if (!areaRef.current) return scrollTo(false);
     areaRef.current.measureInWindow((_x, top, _w, height) => scrollTo(pageY < top + height / 2));
@@ -186,12 +189,23 @@ export default function DetailScreen() {
   const handUntil = useRef(0);
   const scrolledByHand = () => {
     handUntil.current = Date.now() + 4000;
+    byHand.current = true;
+  };
+  // Where the player scrolls to is a clue to what is sung next.
+  const byHand = useRef(false);
+  const followScreen = (y = scrollY.current) => {
+    const tops = lineTops.current.slice(0, written.length);
+    const from = y - lyricsTop.current;
+    const first = tops.findIndex((t) => t >= from - 4);
+    let last = tops.length - 1;
+    while (last > first && tops[last] > from + viewH.current - 20) last--;
+    if (first >= 0) follower.lookAt(first, last);
   };
   const listening = useListening({
     language,
     phrases,
-    onHeard: (text, final) => {
-      const line = follower.hear(text, final);
+    onHeard: (guesses, final) => {
+      const line = follower.hear(guesses, final);
       if (line >= 0) setSungLine(line);
     },
   });
@@ -200,6 +214,7 @@ export default function DetailScreen() {
     const top = lineTops.current[sungLine];
     if (!listenOn || top === undefined || Date.now() < handUntil.current) return;
     const y = lyricsTop.current + top - viewH.current * 0.3;
+    byHand.current = false;
     scrollRef.current?.scrollTo({ y: Math.max(0, Math.min(y, contentH.current - viewH.current)), animated: true });
   }, [sungLine, listenOn]);
   useEffect(() => {
@@ -302,7 +317,10 @@ export default function DetailScreen() {
             onPress={() => {
               setChord(null);
               if (listenOn) listening.stop();
-              else listening.start();
+              else {
+                followScreen();
+                listening.start();
+              }
             }}
             accessibilityRole="button"
             accessibilityLabel={listenOn ? 'Stop following my singing' : 'Follow my singing'}
@@ -347,6 +365,12 @@ export default function DetailScreen() {
           syncThumb();
         }}
         onScrollBeginDrag={scrolledByHand}
+        onScrollEndDrag={() => followScreen()}
+        onMomentumScrollEnd={() => {
+          // Scrolling that follows the singing ends here too, and says nothing new.
+          if (byHand.current) followScreen();
+          byHand.current = false;
+        }}
         scrollEventThrottle={16}
       >
         {/* The controls are the first thing in the scroll: they are there when you open the song, and they
@@ -480,7 +504,7 @@ export default function DetailScreen() {
           own={song.shapes ?? {}}
           onEdit={(name, shape) => setEditing({ chord: name, shape })}
           onClose={() => setChord(null)}
-          bottom={hasQueue || listenOn ? 10 : Math.max(insets.bottom, 10)}
+          bottom={hasQueue ? 10 : Math.max(insets.bottom, 10)}
         />
       )}
 
@@ -493,19 +517,6 @@ export default function DetailScreen() {
           onDelete={() => saveShape(null)}
           onClose={() => setEditing(null)}
         />
-      )}
-
-      {/* What it hears, so you can see whether it follows. It is also how to stop it in full screen. */}
-      {listenOn && (
-        <View style={[styles.listenBar, { borderTopColor: colors.divider, paddingBottom: hasQueue ? 8 : Math.max(insets.bottom, 8) }]}>
-          <MicIcon color={colors.accent} size={ICON.inline} />
-          <Text numberOfLines={1} ellipsizeMode="head" style={{ flex: 1, minWidth: 0, fontSize: TYPE.small, color: colors.neutral500 }}>
-            {listening.heard || (listening.status === 'on' ? `Listening (${language.name})` : 'Starting...')}
-          </Text>
-          <TouchableOpacity onPress={listening.stop} accessibilityRole="button" style={styles.listenStop}>
-            <Text style={{ fontSize: TYPE.label, color: colors.accent }}>Stop</Text>
-          </TouchableOpacity>
-        </View>
       )}
 
       {/* In full screen the header is gone, so the bar also says which song this is. */}
@@ -590,8 +601,6 @@ const styles = StyleSheet.create({
   menuItem: { height: 44, paddingHorizontal: 16, justifyContent: 'center' },
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 18 },
   sungMark: { position: 'absolute', left: -11, top: 2, bottom: 2, width: 3, borderRadius: 2 },
-  listenBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, paddingRight: 8, paddingTop: 8, borderTopWidth: 1 },
-  listenStop: { height: 44, paddingHorizontal: 12, justifyContent: 'center' },
   keyRow: { flexDirection: 'row', gap: 10, marginHorizontal: -20, paddingHorizontal: 20, paddingBottom: 18 },
   pagingHint: { position: 'absolute', left: 20, right: 20, borderWidth: 1, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 16 },
   exitFull: {

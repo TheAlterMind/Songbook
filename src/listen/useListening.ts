@@ -17,7 +17,8 @@ type Options = {
   language: SungLanguage;
   /** Phrases to expect: the lyrics. */
   phrases: string[];
-  onHeard: (text: string, final: boolean) => void;
+  /** The best guess first, then the others the phone had. */
+  onHeard: (guesses: string[], final: boolean) => void;
 };
 
 /**
@@ -26,7 +27,6 @@ type Options = {
  */
 export function useListening({ language, phrases, onHeard }: Options) {
   const [status, setStatus] = useState<'off' | 'starting' | 'on'>('off');
-  const [heard, setHeard] = useState('');
   const active = useRef(false);
   // Asking for permission takes a while. Meanwhile the button may be tapped again, or the song left.
   const asking = useRef(false);
@@ -50,7 +50,6 @@ export function useListening({ language, phrases, onHeard }: Options) {
       }
     }
     setStatus('off');
-    setHeard('');
   }, []);
 
   const open = () => {
@@ -60,7 +59,7 @@ export function useListening({ language, phrases, onHeard }: Options) {
       lang: session.current.lang,
       interimResults: true,
       continuous: true,
-      maxAlternatives: 1,
+      maxAlternatives: 5,
       requiresOnDeviceRecognition: !session.current.online,
       contextualStrings: latest.current.phrases,
     });
@@ -72,7 +71,6 @@ export function useListening({ language, phrases, onHeard }: Options) {
     session.current = { lang, online };
     shortOnes.current = 0;
     lastError.current = '';
-    setHeard('');
     setStatus('starting');
     try {
       open();
@@ -142,8 +140,7 @@ export function useListening({ language, phrases, onHeard }: Options) {
     const text = e.results[0]?.transcript ?? '';
     if (!text.trim()) return;
     shortOnes.current = 0;
-    setHeard(text);
-    latest.current.onHeard(text, e.isFinal);
+    latest.current.onHeard([...new Set(e.results.map((r) => r.transcript))].slice(0, 5), e.isFinal);
   });
   useSpeechRecognitionEvent('error', (e) => {
     lastError.current = `${e.message || e.error} (${e.error})`;
@@ -176,5 +173,5 @@ export function useListening({ language, phrases, onHeard }: Options) {
     };
   }, [stop]);
 
-  return { status, heard, start, stop };
+  return { status, start, stop };
 }

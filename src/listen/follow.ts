@@ -28,6 +28,10 @@ const AHEAD = 32;
 const NEAR_SCORE = 2.4;
 const FAR_SCORE = 6;
 const FAR_LEAD = 2.5;
+// After the player has scrolled, the lines on screen are believed on this much, and the old place needs as much.
+const SEEN_SCORE = 3.5;
+// Each further guess at what was heard counts a little less than the one before it.
+const GUESS_COST = 0.4;
 
 function editDistance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -64,6 +68,11 @@ export class LyricFollower {
   /** Index of the last word matched; -1 before the first. */
   private at = -1;
   private done: string[] = [];
+  /** The words on screen when the player last scrolled, first and last, until the place is found again. */
+  private seen: [number, number] | null = null;
+  /** How many words the phrase being recognised has, and how many of them were heard before that scroll. */
+  private phrase = 0;
+  private stale = 0;
 
   constructor(lines: string[]) {
     const count = new Map<string, number>();
@@ -90,12 +99,34 @@ export class LyricFollower {
     return this.at < 0 ? -1 : this.words[this.at].line;
   }
 
-  /** Takes in what was heard. While a phrase is still being recognised its text grows and changes; final ends it. */
-  hear(text: string, final: boolean): number {
-    const now = wordsOf(text);
-    const heard = [...this.done, ...now].slice(-TAIL);
-    if (final) this.done = heard;
-    if (now.length && this.words.length) this.locate(heard);
+  /**
+   * The player put these lines on screen, so the singing is probably there. What was heard before belongs to the old
+   * place and is forgotten. The old place still counts too: maybe the player only looked ahead.
+   */
+  lookAt(firstLine: number, lastLine: number): void {
+    const first = this.words.findIndex((w) => w.line >= firstLine);
+    let last = this.words.length - 1;
+    while (last >= 0 && this.words[last].line > lastLine) last--;
+    if (first < 0 || last < first) return;
+    this.seen = [first, last];
+    this.done = [];
+    this.stale = this.phrase;
+  }
+
+  /**
+   * Takes in what was heard: the best guess first, then any others. While a phrase is still being recognised its text
+   * grows and changes; final ends it.
+   */
+  hear(texts: string | string[], final: boolean): number {
+    const all = (Array.isArray(texts) ? texts : [texts]).map(wordsOf).filter((g) => g.length);
+    if (!all.length) return this.line;
+    // Much shorter than before: a new phrase began without the last one being ended.
+    if (all[0].length <= this.stale / 2) this.stale = 0;
+    const guesses = all.map((g) => [...this.done, ...g.slice(this.stale)].slice(-TAIL));
+    const best = guesses[0].length && this.words.length ? this.locate(guesses.filter((g) => g.length)) : 0;
+    if (final) this.done = guesses[best] ?? [];
+    this.phrase = final ? 0 : all[0].length;
+    if (final) this.stale = 0;
     return this.line;
   }
 
@@ -108,7 +139,8 @@ export class LyricFollower {
     return all;
   }
 
-  private locate(heard: string[]): void {
+  /** How well what was heard fits when it ends at each word of the song. */
+  private fit(heard: string[]): Float64Array {
     const n = this.words.length;
     let row = new Float64Array(n + 1);
     for (const h of heard) {
@@ -121,11 +153,21 @@ export class LyricFollower {
       }
       row = next;
     }
+    return row;
+  }
+
+  /** Moves the place, and returns which of the guesses fits it best. */
+  private locate(guesses: string[][]): number {
+    const n = this.words.length;
+    const fits = guesses.map((g) => this.fit(g));
+    const row = fits[0].map((_, j) => Math.max(...fits.map((f, i) => f[j] - GUESS_COST * i)));
 
     let near = -1;
     let nearScore = 0;
     let far = -1;
     let farScore = 0;
+    let seen = -1;
+    let seenScore = 0;
     for (let j = 0; j < n; j++) {
       const step = j - this.at;
       // Of places that fit equally well, the closest one wins, and one ahead rather than behind.
@@ -133,11 +175,25 @@ export class LyricFollower {
       if (step >= -BACK && step <= AHEAD) {
         if (score > nearScore) [near, nearScore] = [j, score];
       }
+      if (this.seen && j >= this.seen[0] && j <= this.seen[1]) {
+        // Of equal lines on screen the upper one is likelier: it is what comes first.
+        const there = row[j + 1] - 0.01 * (j - this.seen[0]);
+        if (there > seenScore) [seen, seenScore] = [j, there];
+      }
       const farther = row[j + 1] - Math.min(1, 0.004 * Math.abs(step)) - (step < 0 ? 0.1 : 0);
       if (farther > farScore) [far, farScore] = [j, farther];
     }
 
-    if (farScore >= FAR_SCORE && farScore > nearScore + FAR_LEAD) this.at = far;
-    else if (nearScore >= NEAR_SCORE) this.at = near;
+    const before = this.at;
+    if (farScore >= FAR_SCORE && farScore > Math.max(nearScore, seenScore) + FAR_LEAD) this.at = far;
+    else if (this.seen && seenScore >= SEEN_SCORE && seenScore >= nearScore) this.at = seen;
+    else if (nearScore >= (this.seen ? SEEN_SCORE : NEAR_SCORE)) this.at = near;
+    else return 0;
+    if (this.at !== before) this.seen = null;
+    let best = 0;
+    fits.forEach((f, i) => {
+      if (f[this.at + 1] - GUESS_COST * i > fits[best][this.at + 1] - GUESS_COST * best) best = i;
+    });
+    return best;
   }
 }
